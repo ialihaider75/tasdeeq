@@ -1,0 +1,10 @@
+# NOTE: springdoc 2.10.1 generates "openapi: 3.1.0" live at /v3/api-docs, since nothing here
+# configures springdoc.api-docs.version. Reconcile this when M1's contract test is introduced
+# (either bump this file to 3.1.0, or pin springdoc to emit 3.0.x).
+openapi: 3.0.3
+info:
+  title: Tasdeeq API
+  version: 0.0.0
+servers:
+  - url: /
+paths: {}

@@ -1,0 +1,1 @@
+-- M0 baseline: intentionally empty. Modules add their own tables starting M1.

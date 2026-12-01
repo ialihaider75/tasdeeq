@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: "jdbc:postgresql://localhost:5432/tasdeeq"
+    username: tasdeeq
+    password: tasdeeq
+  data:
+    redis:
+      host: localhost
+      port: 6379

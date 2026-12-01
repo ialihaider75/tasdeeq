@@ -93,6 +93,24 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
+                <executions>
+                    <!-- Without this execution, repackage never runs: it only auto-binds when a
+                         project inherits spring-boot-starter-parent, which this reactor doesn't
+                         (it only imports the BOM). Without it, the jar has no main manifest and
+                         "java -jar" fails. -->
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Keep the plain jar as the main artifact: repackaging in place
+                                 swaps target/classes for the BOOT-INF-nested fat jar on the
+                                 post-package test classpath, which breaks @SpringBootConfiguration
+                                 scanning for any *IT that runs after the package phase. -->
+                            <classifier>exec</classifier>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

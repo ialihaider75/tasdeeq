@@ -16,3 +16,14 @@ marginal cost for the common case. A paid outbound SMS OTP is kept only as
 a fallback.
 
 See [`docs/SPEC.md`](docs/SPEC.md) for the full specification.
+
+## Getting started
+
+```bash
+./mvnw verify                                                              # unit + integration tests
+./mvnw -pl tasdeeq-server spring-boot:run -Dspring-boot.run.profiles=local # run the server locally
+cp .env.example .env && docker compose up -d                              # full local stack
+```
+
+`docs/SPEC.md` is the source of truth for everything this project builds; `CLAUDE.md` covers
+repository conventions and the development workflow.

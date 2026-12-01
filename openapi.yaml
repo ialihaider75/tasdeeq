@@ -1,0 +1,7 @@
+openapi: 3.0.3
+info:
+  title: Tasdeeq API
+  version: 0.0.0
+servers:
+  - url: /
+paths: {}

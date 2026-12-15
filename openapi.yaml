@@ -7,4 +7,158 @@ info:
   version: 0.0.0
 servers:
   - url: /
-paths: {}
+security:
+  - AdminKey: []
+paths:
+  /admin/v1/apps:
+    post:
+      summary: Register a client app
+      operationId: createClientApp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateClientAppRequest'
+      responses:
+        '201':
+          description: Client app created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAppResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: >
+            A client app with this name already exists. `name` is normalised
+            (trimmed, lowercased) before comparison, so this also fires for
+            names differing only in case or surrounding whitespace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+    get:
+      summary: List client apps
+      operationId: listClientApps
+      responses:
+        '200':
+          description: Client apps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClientAppResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/v1/apps/{appId}/keys:
+    post:
+      summary: Issue an API key for a client app
+      operationId: createApiKey
+      parameters:
+        - name: appId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: >
+            API key created. This is the only response that ever returns the raw key; only
+            `prefix` is shown afterward.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateApiKeyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No client app exists with the given `appId`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /admin/v1/keys/{keyId}:
+    delete:
+      summary: Revoke an API key
+      operationId: revokeApiKey
+      parameters:
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Key revoked (or already absent)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    AdminKey:
+      type: http
+      scheme: bearer
+      description: Static admin key from `TSQ_ADMIN_KEY`.
+  responses:
+    Unauthorized:
+      description: Missing, malformed, or wrong admin key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    CreateClientAppRequest:
+      type: object
+      required: [name, displayName]
+      properties:
+        name:
+          type: string
+          description: >
+            A unique slug for the app. Normalised (trimmed, lowercased) before storage and
+            uniqueness comparison.
+        displayName:
+          type: string
+    ClientAppResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          example: app_01JD7K...
+        name:
+          type: string
+        displayName:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        createdAt:
+          type: string
+          format: date-time
+    CreateApiKeyResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          example: key_01JD7K...
+        key:
+          type: string
+          example: tsq_live_abc123...
+        prefix:
+          type: string
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          description: Stable machine-readable error code (spec §8.6).

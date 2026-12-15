@@ -100,7 +100,10 @@ Keep this section accurate: update it when you add or change a command.
 - TDD: write the failing test first, then the code. Every FR-x in the spec needs at least one test;
   name the test or scenario after it (e.g. `FR6_rejectsMismatchedSender`).
 - Records for DTOs and events; constructor injection; no field injection; no Lombok.
-- IDs: prefixed ULIDs (`ver_`, `app_`, `dev_`, `evt_`). Time: `Instant` in UTC, inject `Clock`.
+- IDs: prefixed ULIDs (`ver_`, `app_`, `key_`, `dev_`, `evt_`), via `shared.IdGenerator.newId(IdPrefix)`
+  — prefixes live once in `shared.IdPrefix`, never as a bare string literal at the call site.
+  Time: `Instant` in UTC, inject `Clock`.
+- String building: use `String.format(...)`, never `+` concatenation.
 - Phone numbers: always normalise through `shared.PhoneNumbers` to E.164 before compare/store.
   Never infer carrier from prefix (number portability).
 - Errors: RFC 9457 problem details with the stable `code` values in spec §8.6.

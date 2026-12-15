@@ -18,9 +18,15 @@
 
     <properties>
         <springdoc-openapi.version>2.10.1</springdoc-openapi.version>
+        <libphonenumber.version>9.0.43</libphonenumber.version>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.googlecode.libphonenumber</groupId>
+            <artifactId>libphonenumber</artifactId>
+            <version>${libphonenumber.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

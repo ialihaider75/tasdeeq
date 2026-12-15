@@ -13,6 +13,8 @@ spring:
 tasdeeq:
   code:
     encryption-key: ${TSQ_CODE_KEY:}
+  admin:
+    key: ${TSQ_ADMIN_KEY:}
 
 management:
   endpoints:

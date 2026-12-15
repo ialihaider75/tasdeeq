@@ -50,6 +50,16 @@ class AdminApiIT extends IntegrationTestSupport {
     }
 
     @Test
+    void FR18_rejectsAMissingAdminAuthorizationHeaderWithTheSameUnauthorizedCode() {
+        given()
+                .when()
+                .get("/admin/v1/apps")
+                .then()
+                .statusCode(401)
+                .body("code", equalTo("unauthorized"));
+    }
+
+    @Test
     void listingAppsNeverIncludesKeyMaterial() {
         given()
                 .header("Authorization", "Bearer " + ADMIN_KEY)
@@ -95,6 +105,36 @@ class AdminApiIT extends IntegrationTestSupport {
                 .then()
                 .statusCode(409)
                 .body("code", equalTo("client_app_name_taken"));
+    }
+
+    @Test
+    void FR18_rejectsAMissingDisplayNameAsValidationFailureNotNameTaken() {
+        given()
+                .header("Authorization", "Bearer " + ADMIN_KEY)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "name": "acme5" }
+                        """)
+                .when()
+                .post("/admin/v1/apps")
+                .then()
+                .statusCode(400)
+                .body("code", equalTo("validation_failed"));
+    }
+
+    @Test
+    void FR18_rejectsAMissingNameAsValidationFailureNotAServerError() {
+        given()
+                .header("Authorization", "Bearer " + ADMIN_KEY)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "displayName": "Acme Co 6" }
+                        """)
+                .when()
+                .post("/admin/v1/apps")
+                .then()
+                .statusCode(400)
+                .body("code", equalTo("validation_failed"));
     }
 
     @Test

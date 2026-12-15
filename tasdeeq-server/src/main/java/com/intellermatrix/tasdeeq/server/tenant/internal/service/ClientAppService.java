@@ -9,6 +9,8 @@ import com.intellermatrix.tasdeeq.server.tenant.internal.dto.CreateClientAppRequ
 import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppEntity;
 import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppStatus;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ClientAppRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,8 @@ import java.util.Locale;
 /** Business logic for registering and listing client apps; {@code controller} only delegates here. */
 @Service
 public class ClientAppService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ClientAppService.class);
 
     private final ClientAppRepository clientAppRepository;
     private final IdGenerator idGenerator;
@@ -39,10 +43,12 @@ public class ClientAppService {
         try {
             clientAppRepository.save(entity);
         } catch (DataIntegrityViolationException e) {
+            LOG.warn("Rejected client app creation: name '{}' already exists", normalizedName);
             throw new TsqApiException(
                     HttpStatus.CONFLICT, ErrorCode.CLIENT_APP_NAME_TAKEN,
                     String.format("A client app named '%s' already exists", normalizedName));
         }
+        LOG.info("Created client app {} ('{}')", entity.getId(), normalizedName);
         return ClientAppResponse.from(entity);
     }
 

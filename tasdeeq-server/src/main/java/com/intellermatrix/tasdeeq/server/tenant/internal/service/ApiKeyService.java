@@ -10,6 +10,8 @@ import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppEntity;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ApiKeyRepository;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ClientAppRepository;
 import com.intellermatrix.tasdeeq.server.tenant.internal.util.ApiKeyHashing;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,8 @@ import java.util.Base64;
 /** Business logic for issuing and revoking API keys; {@code controller} only delegates here. */
 @Service
 public class ApiKeyService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ApiKeyService.class);
 
     private static final String KEY_PREFIX = "tsq_live_";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -53,19 +57,26 @@ public class ApiKeyService {
         } catch (DataIntegrityViolationException e) {
             // api_key has no other constraint that could fail here (id is a fresh ULID, no
             // other unique columns), so this is always the FK violation on a missing client app.
+            LOG.warn("Rejected API key creation: client app '{}' not found", appId);
             throw new TsqApiException(
                     HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND,
                     String.format("No client app with id '%s'", appId));
         }
 
+        // Never log secret/prefix together with the full key string -- prefix alone is the
+        // display-safe part (spec: shown again after creation), the raw secret never is.
+        LOG.info("Issued API key {} (prefix {}) for client app {}", entity.getId(), prefix, appId);
         return new CreateApiKeyResponse(entity.getId(), String.format("%s%s", KEY_PREFIX, secret), prefix);
     }
 
     public void revoke(String keyId) {
-        apiKeyRepository.findById(keyId).ifPresent(entity -> {
-            entity.setRevokedAt(clock.instant());
-            apiKeyRepository.save(entity);
-        });
+        apiKeyRepository.findById(keyId).ifPresentOrElse(
+                entity -> {
+                    entity.setRevokedAt(clock.instant());
+                    apiKeyRepository.save(entity);
+                    LOG.info("Revoked API key {}", keyId);
+                },
+                () -> LOG.debug("Revoke requested for unknown API key {} (treated as a no-op)", keyId));
     }
 
     private String randomSecret() {

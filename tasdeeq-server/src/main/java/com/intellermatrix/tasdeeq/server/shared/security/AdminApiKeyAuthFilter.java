@@ -7,6 +7,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +36,8 @@ import java.util.List;
 @Component
 public class AdminApiKeyAuthFilter extends OncePerRequestFilter {
 
+    private static final Logger LOG = LoggerFactory.getLogger(AdminApiKeyAuthFilter.class);
+
     private final String expectedBearer;
     private final HandlerExceptionResolver exceptionResolver;
 
@@ -58,6 +62,9 @@ public class AdminApiKeyAuthFilter extends OncePerRequestFilter {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
             if (header == null || !MessageDigest.isEqual(
                     header.getBytes(StandardCharsets.UTF_8), expectedBearer.getBytes(StandardCharsets.UTF_8))) {
+                // Never log the header value itself -- it's either the real admin secret or an
+                // attacker's guess at it, and neither belongs in a log file.
+                LOG.warn("Rejected {} {}: missing or invalid admin key", request.getMethod(), request.getRequestURI());
                 throw new TsqApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "Invalid admin key");
             }
             SecurityContextHolder.getContext()

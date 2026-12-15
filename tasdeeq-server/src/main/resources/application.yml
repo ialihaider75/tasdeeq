@@ -10,6 +10,10 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+tasdeeq:
+  code:
+    encryption-key: ${TSQ_CODE_KEY:}
+
 management:
   endpoints:
     web:

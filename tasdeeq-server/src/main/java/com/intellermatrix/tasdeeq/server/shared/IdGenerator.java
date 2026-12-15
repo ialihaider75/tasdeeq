@@ -21,8 +21,8 @@ public class IdGenerator {
         this.clock = clock;
     }
 
-    public String newId(String prefix) {
-        return prefix + encodeTimestamp(clock.millis()) + encodeRandomness(randomBytes());
+    public String newId(IdPrefix prefix) {
+        return String.format("%s%s%s", prefix.value(), encodeTimestamp(clock.millis()), encodeRandomness(randomBytes()));
     }
 
     private byte[] randomBytes() {

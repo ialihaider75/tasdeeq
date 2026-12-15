@@ -2,3 +2,6 @@ tasdeeq:
   code:
     # Dummy test-only key (not a real secret) so the Spring context can start without TSQ_CODE_KEY.
     encryption-key: UsHhqrSJnGWJwxU2V5unuTF6vJ9Expke94hCu7a3N7s=
+  admin:
+    # Dummy test-only admin key so ITs can authenticate against /admin/v1/** without TSQ_ADMIN_KEY.
+    key: test-admin-key

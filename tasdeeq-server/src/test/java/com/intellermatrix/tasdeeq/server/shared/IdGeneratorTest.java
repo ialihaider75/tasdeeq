@@ -16,7 +16,7 @@ class IdGeneratorTest {
     void newIdStartsWithTheGivenPrefix() {
         IdGenerator generator = new IdGenerator(Clock.systemUTC());
 
-        assertThat(generator.newId("ver_")).startsWith("ver_");
+        assertThat(generator.newId(IdPrefix.VERIFICATION)).startsWith(IdPrefix.VERIFICATION.value());
     }
 
     @Test
@@ -25,7 +25,7 @@ class IdGeneratorTest {
 
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < 1000; i++) {
-            ids.add(generator.newId("ver_"));
+            ids.add(generator.newId(IdPrefix.VERIFICATION));
         }
 
         assertThat(ids).hasSize(1000);
@@ -37,9 +37,9 @@ class IdGeneratorTest {
         TestClock clock = new TestClock(base);
         IdGenerator generator = new IdGenerator(clock);
 
-        String first = generator.newId("ver_");
+        String first = generator.newId(IdPrefix.VERIFICATION);
         clock.advance(java.time.Duration.ofSeconds(5));
-        String second = generator.newId("ver_");
+        String second = generator.newId(IdPrefix.VERIFICATION);
 
         assertThat(first.compareTo(second)).isLessThan(0);
     }

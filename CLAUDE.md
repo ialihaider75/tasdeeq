@@ -95,17 +95,57 @@ Keep this section accurate: update it when you add or change a command.
 - `tasdeeq-web-widget` holds no API key and polls the integrator's own backend, never Tasdeeq.
 - Nothing operator-specific is hard-coded (brand, numbers, provider, prefix). Everything goes through
   `tasdeeq.*` config (spec §12.1).
+- **Layered `internal` packages.** Inside each module's `internal` package, split by role:
+  `entity`, `repository`, `service`, `controller`, `dto`, and (when the module has its own auth
+  concerns) `security`, `util`. Controllers only extract the request, call one service method, and
+  return the result — no repository calls, entity construction, or business logic in a controller.
+- **A foreign-key column gets a real JPA relationship** (`@ManyToOne`/`@JoinColumn`, fetched
+  `LAZY`), never a raw id `String` field — even if nothing currently needs to navigate the
+  association, the DB already enforces it as a real FK, and the entity mapping should say so too.
+- **Where a security filter/config lives follows what it depends on, not which module it
+  "belongs to" conceptually.** If it depends on nothing module-specific (e.g. a static admin key
+  check), it lives in `shared`, so every module's own endpoints can reuse it under `/admin/v1/**`
+  with zero extra wiring. If it needs a module's own service/data (e.g. resolving a bearer token
+  via that module's own repository), it must live in that module instead — putting it in `shared`
+  would make `shared` depend on a module, while every module already depends on `shared`, which
+  Spring Modulith's `ApplicationModules.verify()` rejects as a cycle.
+- **A new `SecurityFilterChain`'s `@Order` must be numerically lower (more specific, evaluated
+  earlier) than any catch-all chain's `@Order`.** Chains are tried in ascending order and the first
+  matching one wins exclusively; a catch-all with no `securityMatcher` matches everything, so a
+  more specific chain added after it in number never runs.
+- **A `@Component` that implements `jakarta.servlet.Filter` is auto-registered by Spring Boot as a
+  servlet-container-wide filter**, in addition to any explicit Spring Security `addFilterBefore`
+  wiring into a specific chain. Pair it with a `FilterRegistrationBean` whose `setEnabled(false)`
+  disables that auto-registration, unless the filter is actually meant to apply to every request.
 ## Coding conventions
 
 - TDD: write the failing test first, then the code. Every FR-x in the spec needs at least one test;
   name the test or scenario after it (e.g. `FR6_rejectsMismatchedSender`).
 - Records for DTOs and events; constructor injection; no field injection; no Lombok.
-- IDs: prefixed ULIDs (`ver_`, `app_`, `dev_`, `evt_`). Time: `Instant` in UTC, inject `Clock`.
+- IDs: prefixed ULIDs (`ver_`, `app_`, `key_`, `dev_`, `evt_`), via `shared.IdGenerator.newId(IdPrefix)`
+  — prefixes live once in `shared.IdPrefix`, never as a bare string literal at the call site.
+  Time: `Instant` in UTC, inject `Clock`.
+- String building: use `String.format(...)`, never `+` concatenation.
+- Logging: use SLF4J (`org.slf4j.Logger`/`LoggerFactory`). Add it while writing the code, not as a
+  follow-up pass — every security decision (auth accepted/rejected, admin action), state change
+  (create/update/delete/revoke), and rejected request gets a log line at the point it happens, so
+  it's there from the first commit instead of a gap discovered later. `WARN` for rejections,
+  `INFO` for state changes, `DEBUG` for routine successes/no-ops. Never log a secret, key, code, or
+  full phone number in the line — see the security rules below for what's always off-limits.
 - Phone numbers: always normalise through `shared.PhoneNumbers` to E.164 before compare/store.
   Never infer carrier from prefix (number portability).
 - Errors: RFC 9457 problem details with the stable `code` values in spec §8.6.
 - Flyway migrations are append-only; never edit a released migration.
 - Update `openapi.yaml` in the same change as any API change; the contract test enforces it.
+- Naming: never reuse the same word for two different concepts in the codebase — e.g. an
+  auth-chain/filter qualifier and a domain entity name. Before naming a class, check whether the
+  word is already taken by something unrelated; if so, pick a different one rather than letting a
+  reader infer a relationship that doesn't exist. Also avoid a name that implies the wrong security
+  posture (e.g. "Public" reads as "no authentication," which is misleading for an authenticated
+  integrator-facing chain) — prefer a name tied to spec's own vocabulary for who/what it is.
+- Pure, stateless helper classes (hashing, encoding, that kind of thing) go in a `util` package,
+  separate from `security`/domain-specific packages, even when their only current callers happen
+  to live there.
 ## Testing conventions (Java modules)
 
 Every behaviour gets **both** unit tests and, where it touches Spring wiring, the database, Redis or
@@ -225,6 +265,19 @@ public class DbOperations {
 - Test credentials are dummy values defined only in the test code; never real passwords.
 - When WhatsApp, Kafka or the fallback provider are tested, add their containers or WireMock stubs
   here (e.g. a `KafkaContainer`, started lazily only when needed).
+- **Test a new filter/service/security component's own logic directly, at the time it's written —
+  never defer it on the assumption that a not-yet-built future endpoint will exercise it.** That
+  endpoint can be milestones away; until then a regression in the untested class is invisible.
+- **A `catch` block that translates a low-level exception (e.g. `DataIntegrityViolationException`)
+  into one specific business error must not be able to misfire on an unrelated cause.** Either add
+  validation at the boundary so the ambiguous case can never reach that `catch` (preferred), or
+  inspect the underlying cause/constraint name to confirm which failure actually happened. Write
+  the test for the unrelated-cause case explicitly, not just the one the code is named after.
+- **Every request DTO that accepts external input gets Bean Validation annotations** (`@NotBlank`
+  etc.) and the controller parameter is marked `@Valid`. A generic `@ExceptionHandler(Exception.class)`
+  catch-all must also exist on the project's shared exception handler, so a validation failure (or
+  any other exception nobody named explicitly) still comes back in the project's one error shape
+  instead of a framework default body.
 ## Security and privacy — non-negotiable
 
 - The gateway app forwards **only** SMS on the bound SIM whose body matches the configured pattern.

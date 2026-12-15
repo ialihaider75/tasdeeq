@@ -1,9 +1,11 @@
 package com.intellermatrix.tasdeeq.server.shared;
 
 /**
- * Stable error codes (spec §8.6), plus the two M1-design.md additions not in the spec's own
- * table: UNAUTHORIZED (authentication itself has no code there) and NOT_FOUND (generic
- * cross-tenant-safe "no such resource").
+ * Stable error codes (spec §8.6), plus additions not in the spec's own table: UNAUTHORIZED
+ * (authentication itself has no code there), NOT_FOUND (generic cross-tenant-safe "no such
+ * resource"), CLIENT_APP_NAME_TAKEN (M1-T2's name-uniqueness decision), VALIDATION_FAILED
+ * (request-body validation, e.g. a missing required field), and INTERNAL_ERROR (the catch-all
+ * so no exception ever escapes without this project's one RFC 9457 shape).
  */
 public enum ErrorCode {
 
@@ -11,7 +13,10 @@ public enum ErrorCode {
     VERIFICATION_NOT_PENDING("verification_not_pending"),
     RATE_LIMITED("rate_limited"),
     UNAUTHORIZED("unauthorized"),
-    NOT_FOUND("not_found");
+    NOT_FOUND("not_found"),
+    CLIENT_APP_NAME_TAKEN("client_app_name_taken"),
+    VALIDATION_FAILED("validation_failed"),
+    INTERNAL_ERROR("internal_error");
 
     private final String code;
 

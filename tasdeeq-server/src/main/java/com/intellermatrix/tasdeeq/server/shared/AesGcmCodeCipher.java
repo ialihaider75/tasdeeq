@@ -31,6 +31,12 @@ public class AesGcmCodeCipher {
                     "tasdeeq.code.encryption-key (TSQ_CODE_KEY) must be set before the server starts");
         }
         byte[] keyBytes = Base64.getDecoder().decode(base64Key);
+        // AES key sizes only: 128/192/256-bit.
+        if (keyBytes.length != 16 && keyBytes.length != 24 && keyBytes.length != 32) {
+            throw new IllegalStateException(
+                    "tasdeeq.code.encryption-key (TSQ_CODE_KEY) must decode to 16, 24, or 32 bytes "
+                            + "(AES-128/192/256), but was " + keyBytes.length + " bytes");
+        }
         this.key = new SecretKeySpec(keyBytes, "AES");
     }
 

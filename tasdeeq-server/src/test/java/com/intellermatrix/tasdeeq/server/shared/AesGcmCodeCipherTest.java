@@ -35,6 +35,14 @@ class AesGcmCodeCipherTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> new AesGcmCodeCipher(null));
     }
 
+    @Test
+    void rejectsAWrongLengthKeyAtConstruction() {
+        String wrongLengthKey = Base64.getEncoder().encodeToString(new byte[20]);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class, () -> new AesGcmCodeCipher(wrongLengthKey));
+    }
+
     private static byte[] randomKeyBytes() {
         byte[] key = new byte[32];
         new Random().nextBytes(key);

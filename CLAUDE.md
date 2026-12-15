@@ -271,14 +271,19 @@ Never skip a gate, never combine gates, never assume approval.
    step. Run `./mvnw verify` (and Gradle/npm where relevant) before reporting.
 8. **⏸ STOP — code review 1.** When the task's steps are green, summarise the changes and the test
    results. Wait for the user's review and approval.
-9. **Commit only when the user explicitly says "commit".** Conventional message, e.g.
-   `feat(gateway): add device pairing endpoint [M2-T3]`, with the attribution lines required by the session.
+9. **Commit only when the user explicitly says "commit".** Split the task's accumulated changes
+   into several small, logically-coherent commits (e.g. one per component/red-green cycle, in the
+   order they were built) — never one commit bundling a whole task's diff. Conventional message per
+   commit, e.g. `feat(gateway): add device pairing endpoint [M2-T3]`, with the attribution lines
+   required by the session.
 10. **⏸ STOP** after committing. Wait for the user to ask for the independent review.
 11. When asked, use the `superpowers:requesting-code-review` skill to launch an **independent code
     reviewer subagent** on the branch's diff against `main`. Report its findings in full.
 12. Fix the findings using `superpowers:receiving-code-review` (verify each finding; push back with
     reasons on any you believe is wrong instead of blindly applying it). Keep tests green.
-13. **⏸ STOP — code review 2.** Wait for the user's review. Commit only on an explicit "commit".
+13. **⏸ STOP — code review 2.** Wait for the user's review. Commit only on an explicit "commit",
+    following the same small-logical-commits pattern as step 9 (a review-fix commit per finding
+    fixed is usually the right granularity).
 14. **Push only when the user explicitly says "push"**: `git push -u origin <branch>`.
     Never open, merge or close PRs; the user does that on GitHub.
 15. **⏸ STOP** until the user says the PR is merged.

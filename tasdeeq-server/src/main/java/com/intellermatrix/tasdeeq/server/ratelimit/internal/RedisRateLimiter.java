@@ -55,7 +55,7 @@ public class RedisRateLimiter implements RateLimiter {
 
         String redisKey = String.format("tsq:rl:%s:%s", scope, key);
         List<Long> result = redisTemplate.execute(tokenBucketScript, List.of(redisKey),
-                String.valueOf(bucket.limit()), String.valueOf(bucket.window().toSeconds()));
+                String.valueOf(bucket.window().toSeconds()));
 
         long count = result.get(0);
         long ttlMillis = result.get(1);

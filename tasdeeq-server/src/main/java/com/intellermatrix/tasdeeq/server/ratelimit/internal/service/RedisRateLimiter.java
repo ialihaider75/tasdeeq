@@ -1,7 +1,8 @@
-package com.intellermatrix.tasdeeq.server.ratelimit.internal;
+package com.intellermatrix.tasdeeq.server.ratelimit.internal.service;
 
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimitDecision;
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimiter;
+import com.intellermatrix.tasdeeq.server.ratelimit.internal.config.RateLimitProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;

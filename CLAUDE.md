@@ -97,8 +97,11 @@ Keep this section accurate: update it when you add or change a command.
   `tasdeeq.*` config (spec §12.1).
 - **Layered `internal` packages.** Inside each module's `internal` package, split by role:
   `entity`, `repository`, `service`, `controller`, `dto`, and (when the module has its own auth
-  concerns) `security`, `util`. Controllers only extract the request, call one service method, and
-  return the result — no repository calls, entity construction, or business logic in a controller.
+  concerns) `security`, `util`, and (when the module has its own `@ConfigurationProperties` class)
+  `config`. Controllers only extract the request, call one service method, and return the result —
+  no repository calls, entity construction, or business logic in a controller. Apply the split even
+  when a role only has one file — a module with just one service and one properties class still
+  gets `internal/service/` and `internal/config/`, not two bare files directly under `internal`.
 - **A foreign-key column gets a real JPA relationship** (`@ManyToOne`/`@JoinColumn`, fetched
   `LAZY`), never a raw id `String` field — even if nothing currently needs to navigate the
   association, the DB already enforces it as a real FK, and the entity mapping should say so too.

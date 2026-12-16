@@ -1,4 +1,4 @@
-package com.intellermatrix.tasdeeq.server.ratelimit.internal;
+package com.intellermatrix.tasdeeq.server.ratelimit.internal.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

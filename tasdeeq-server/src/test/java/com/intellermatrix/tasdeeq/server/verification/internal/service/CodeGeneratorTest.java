@@ -8,7 +8,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Duration;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,9 +45,9 @@ class CodeGeneratorTest {
 
         ArgumentCaptor<String> candidateCaptor = ArgumentCaptor.forClass(String.class);
         verify(codeRegistry, times(2)).reserve(candidateCaptor.capture(), eq("ver_1"), any(Duration.class));
-        List<String> candidates = candidateCaptor.getAllValues();
-        assertThat(candidates.get(0)).isNotEqualTo(candidates.get(1));
-        assertThat(code).isEqualTo(candidates.get(1));
+        // Not asserting the two candidates differ: they're independently random, so a same-value
+        // collision (1 in 10^6) is possible, and times(2) above already proves the retry happened.
+        assertThat(code).isEqualTo(candidateCaptor.getAllValues().get(1));
     }
 
     @Test

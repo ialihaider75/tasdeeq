@@ -70,6 +70,17 @@ public class DbOperations {
                 "SELECT code_enc FROM verification WHERE id = ?", String.class, verificationId);
     }
 
+    public String verificationLocale(String verificationId) {
+        return jdbc.queryForObject(
+                "SELECT locale FROM verification WHERE id = ?", String.class, verificationId);
+    }
+
+    public String verificationEventPayload(String verificationId, int seq) {
+        return jdbc.queryForObject(
+                "SELECT payload_json FROM verification_event WHERE verification_id = ? AND seq = ?",
+                String.class, verificationId, seq);
+    }
+
     public void insertPendingVerification(String id, String clientAppId, String codeEnc, Instant expiresAt) {
         jdbc.update("""
                 INSERT INTO verification (id, client_app_id, code_enc, status, expires_at, created_at)

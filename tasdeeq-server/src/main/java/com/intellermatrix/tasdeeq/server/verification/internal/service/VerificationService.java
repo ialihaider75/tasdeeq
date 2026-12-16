@@ -1,5 +1,7 @@
 package com.intellermatrix.tasdeeq.server.verification.internal.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intellermatrix.tasdeeq.server.shared.AesGcmCodeCipher;
 import com.intellermatrix.tasdeeq.server.shared.ErrorCode;
 import com.intellermatrix.tasdeeq.server.shared.IdGenerator;
@@ -28,6 +30,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -48,11 +51,12 @@ public class VerificationService {
     private final IdGenerator idGenerator;
     private final Clock clock;
     private final VerificationProperties verificationProperties;
+    private final ObjectMapper objectMapper;
 
     public VerificationService(
             VerificationRepository verificationRepository, VerificationEventRepository verificationEventRepository,
             CodeGenerator codeGenerator, AesGcmCodeCipher codeCipher, IdGenerator idGenerator, Clock clock,
-            VerificationProperties verificationProperties) {
+            VerificationProperties verificationProperties, ObjectMapper objectMapper) {
         this.verificationRepository = verificationRepository;
         this.verificationEventRepository = verificationEventRepository;
         this.codeGenerator = codeGenerator;
@@ -60,13 +64,14 @@ public class VerificationService {
         this.idGenerator = idGenerator;
         this.clock = clock;
         this.verificationProperties = verificationProperties;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
     public VerificationView create(String clientAppId, CreateCommand cmd) {
         String claimedNumber = cmd.claimedNumber() != null ? PhoneNumbers.normalize(cmd.claimedNumber()) : null;
         requireValidChannels(cmd.channels());
-        requireValidValue(cmd.locale(), SupportedLocale::fromValue, "locale");
+        String locale = canonicalizeLocale(cmd.locale());
         requireValidValue(cmd.platform(), Platform::fromValue, "platform");
 
         String id = idGenerator.newId(IdPrefix.VERIFICATION);
@@ -78,9 +83,9 @@ public class VerificationService {
 
         VerificationEntity entity = new VerificationEntity(
                 id, clientAppId, claimedNumber, codeEnc, VerificationStatus.PENDING,
-                cmd.externalRef(), cmd.locale(), expiresAt, now);
+                cmd.externalRef(), locale, expiresAt, now);
         verificationRepository.save(entity);
-        appendEvent(entity, VerificationEventType.CREATED, now);
+        appendEvent(entity, VerificationEventType.CREATED, now, Map.of("clientAppId", clientAppId));
 
         LOG.info("Created verification {} for client app {} (claimed number {})",
                 id, clientAppId, PhoneNumbers.mask(claimedNumber));
@@ -102,7 +107,7 @@ public class VerificationService {
         }
         entity.setStatus(VerificationStatus.CANCELLED);
         verificationRepository.save(entity);
-        appendEvent(entity, VerificationEventType.CANCELLED, clock.instant());
+        appendEvent(entity, VerificationEventType.CANCELLED, clock.instant(), Map.of("clientAppId", clientAppId));
 
         LOG.info("Cancelled verification {}", id);
         return VerificationView.from(entity);
@@ -115,9 +120,11 @@ public class VerificationService {
         for (VerificationEntity entity : dueRows) {
             entity.setStatus(VerificationStatus.EXPIRED);
             verificationRepository.save(entity);
-            appendEvent(entity, VerificationEventType.EXPIRED, now);
+            appendEvent(entity, VerificationEventType.EXPIRED, now, Map.of("actor", "system"));
         }
-        if (!dueRows.isEmpty()) {
+        if (dueRows.isEmpty()) {
+            LOG.debug("No verifications past due");
+        } else {
             LOG.info("Expired {} verification(s) past due", dueRows.size());
         }
         return dueRows.size();
@@ -132,10 +139,21 @@ public class VerificationService {
                 });
     }
 
-    private void appendEvent(VerificationEntity entity, VerificationEventType type, Instant occurredAt) {
+    private void appendEvent(
+            VerificationEntity entity, VerificationEventType type, Instant occurredAt, Map<String, Object> payload) {
         int seq = verificationEventRepository.countByVerification(entity) + 1;
         String eventId = idGenerator.newId(IdPrefix.EVENT);
-        verificationEventRepository.save(new VerificationEventEntity(eventId, entity, seq, type, occurredAt));
+        String payloadJson = serializePayload(payload);
+        verificationEventRepository.save(
+                new VerificationEventEntity(eventId, entity, seq, type, payloadJson, occurredAt));
+    }
+
+    private String serializePayload(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize verification event payload", e);
+        }
     }
 
     private void requireValidChannels(List<String> channels) {
@@ -143,6 +161,9 @@ public class VerificationService {
             return;
         }
         for (String channel : channels) {
+            if (channel == null) {
+                throw new TsqApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Invalid channels: null");
+            }
             requireValidValue(channel, Channel::fromValue, "channels");
         }
     }
@@ -155,5 +176,21 @@ public class VerificationService {
             throw new TsqApiException(
                     HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, String.format("Invalid %s: %s", field, value));
         }
+    }
+
+    /**
+     * Like {@link #requireValidValue}, but also returns the enum's canonical {@code name()} so
+     * storage doesn't preserve whatever case the caller happened to submit (e.g. {@code "ur"}
+     * and {@code "UR"} both validate, but only one should ever be persisted).
+     */
+    private String canonicalizeLocale(String locale) {
+        if (locale == null) {
+            return null;
+        }
+        return SupportedLocale.fromValue(locale)
+                .map(Enum::name)
+                .orElseThrow(() -> new TsqApiException(
+                        HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
+                        String.format("Invalid locale: %s", locale)));
     }
 }

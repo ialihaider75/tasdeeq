@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +63,8 @@ class VerificationServiceIT extends IntegrationTestSupport {
         assertThat(view.claimedNumber()).isEqualTo("+923001234567");
         assertThat(dbOperations.countVerificationEvents(view.id())).isEqualTo(1);
         assertThat(dbOperations.verificationEventTypes(view.id())).containsExactly("CREATED");
+        assertThat(dbOperations.verificationEventPayload(view.id(), 1)).contains(CLIENT_APP_ID);
+        assertThat(dbOperations.verificationLocale(view.id())).isEqualTo("EN");
 
         String codeEnc = dbOperations.verificationCodeEnc(view.id());
         String plainCode = codeCipher.decrypt(codeEnc);
@@ -76,6 +79,22 @@ class VerificationServiceIT extends IntegrationTestSupport {
     void FR1_rejectsAnUnknownChannelAsValidationFailed() {
         assertThatThrownBy(() -> verificationService.create(CLIENT_APP_ID, new CreateCommand(
                 null, List.of("CARRIER_PIGEON"), null, null, null)))
+                .isInstanceOf(TsqApiException.class)
+                .satisfies(e -> {
+                    TsqApiException tsqApiException = (TsqApiException) e;
+                    assertThat(tsqApiException.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(tsqApiException.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                });
+    }
+
+    @Test
+    void FR1_rejectsANullChannelElementAsValidationFailed() {
+        List<String> channelsWithANullElement = new ArrayList<>();
+        channelsWithANullElement.add("SMS_REVERSE");
+        channelsWithANullElement.add(null);
+
+        assertThatThrownBy(() -> verificationService.create(CLIENT_APP_ID, new CreateCommand(
+                null, channelsWithANullElement, null, null, null)))
                 .isInstanceOf(TsqApiException.class)
                 .satisfies(e -> {
                     TsqApiException tsqApiException = (TsqApiException) e;
@@ -135,6 +154,7 @@ class VerificationServiceIT extends IntegrationTestSupport {
 
         assertThat(cancelled.status()).isEqualTo("CANCELLED");
         assertThat(dbOperations.verificationEventTypes(created.id())).containsExactly("CREATED", "CANCELLED");
+        assertThat(dbOperations.verificationEventPayload(created.id(), 2)).contains(CLIENT_APP_ID);
 
         assertThatThrownBy(() -> verificationService.cancel(CLIENT_APP_ID, created.id()))
                 .isInstanceOf(TsqApiException.class)
@@ -158,5 +178,6 @@ class VerificationServiceIT extends IntegrationTestSupport {
         assertThat(expiredWhenDue).isEqualTo(1);
         assertThat(verificationService.get(CLIENT_APP_ID, created.id()).status()).isEqualTo("EXPIRED");
         assertThat(dbOperations.verificationEventTypes(created.id())).containsExactly("CREATED", "EXPIRED");
+        assertThat(dbOperations.verificationEventPayload(created.id(), 2)).contains("system");
     }
 }

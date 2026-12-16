@@ -34,7 +34,7 @@ public class VerificationEventEntity {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload_json", nullable = false)
-    private String payloadJson = "{}";
+    private String payloadJson;
 
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
@@ -43,11 +43,13 @@ public class VerificationEventEntity {
     }
 
     public VerificationEventEntity(
-            String id, VerificationEntity verification, int seq, VerificationEventType type, Instant occurredAt) {
+            String id, VerificationEntity verification, int seq, VerificationEventType type, String payloadJson,
+            Instant occurredAt) {
         this.id = id;
         this.verification = verification;
         this.seq = seq;
         this.type = type;
+        this.payloadJson = payloadJson;
         this.occurredAt = occurredAt;
     }
 

@@ -476,9 +476,9 @@ All settings live under `tasdeeq.*` in `application.yml`, overridable by environ
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `tasdeeq.code.length` | 6 | 4–8 |
 | `tasdeeq.code.prefix` | `TSQ` | The word before the code in the message body; operators can brand it |
 | `tasdeeq.verification.ttl` | `PT10M` | ISO-8601 duration |
+| `tasdeeq.verification.code-length` | 6 | 4–8; moved out of `tasdeeq.code.*` in M1 since `verification` is this setting's only reader |
 | `tasdeeq.channels.enabled` | `SMS_REVERSE` | Comma list; WhatsApp and fallback switch on when configured |
 | `tasdeeq.gateway.heartbeat-interval` | `PT60S` | Pushed to devices |
 | `tasdeeq.whatsapp.*` | unset | Phone number ID, business number, app secret, verify token |

@@ -149,6 +149,14 @@ Keep this section accurate: update it when you add or change a command.
 - Pure, stateless helper classes (hashing, encoding, that kind of thing) go in a `util` package,
   separate from `security`/domain-specific packages, even when their only current callers happen
   to live there.
+- **Validating a string against a fixed enum vocabulary (e.g. a request field that must be one of
+  a known set of values): the enum owns a `fromValue(String) -> Optional<E>` static factory**
+  (`Arrays.stream(values()).filter(v -> v.name().equalsIgnoreCase(value)).findFirst()`), not the
+  caller doing `Enum.valueOf(...)` wrapped in a try/catch, and not a generic `Class<E>`-parameterised
+  reflection helper in the calling service. The caller just checks `.isEmpty()` and throws
+  `TsqApiException(BAD_REQUEST, VALIDATION_FAILED, ...)` — this keeps "is this value one of ours"
+  next to the enum it's about, and keeps the calling service's validation code plain and
+  non-generic. Example: `verification.internal.dto.Channel.fromValue`.
 ## Testing conventions (Java modules)
 
 Every behaviour gets **both** unit tests and, where it touches Spring wiring, the database, Redis or

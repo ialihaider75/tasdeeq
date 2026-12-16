@@ -10,6 +10,10 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 // IntegratorApiKeyAuthFilter), never by form-login/HTTP Basic, so this auto-config is unused —
 // it only added a "Using generated security password" log line on every startup.
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
+// Required for a @ConfigurationProperties record (e.g. RateLimitProperties) to bind via its
+// constructor. Without this, a plain @Component on such a record makes Spring treat its
+// constructor as a normal autowiring point instead, failing to find beans for nested record
+// params like BucketConfig that are meant to come from property binding, not the bean graph.
 @ConfigurationPropertiesScan
 public class TasdeeqServerApplication {
 

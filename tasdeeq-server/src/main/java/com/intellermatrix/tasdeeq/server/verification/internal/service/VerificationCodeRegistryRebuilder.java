@@ -62,8 +62,15 @@ public class VerificationCodeRegistryRebuilder implements ApplicationRunner {
                 continue;
             }
             String code = codeCipher.decrypt(entity.getCodeEnc());
-            codeRegistry.reserve(code, entity.getId(), remaining);
-            rebuilt++;
+            if (codeRegistry.reserve(code, entity.getId(), remaining)) {
+                rebuilt++;
+            } else {
+                // Another still-PENDING row already holds this code -- leaves entity.getId()
+                // unmatchable in Redis until M1-T6's expiry sweep catches it, but that's a rare
+                // near-TTL-boundary collision, not something to retry here.
+                LOG.warn("Could not rebuild verification {}: its code is already held by another verification",
+                        entity.getId());
+            }
         }
         if (rebuilt > 0) {
             LOG.info("Rebuilt {} verification code(s) in the Redis registry on startup", rebuilt);

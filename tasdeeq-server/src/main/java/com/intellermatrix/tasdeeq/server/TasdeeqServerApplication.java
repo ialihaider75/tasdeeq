@@ -3,12 +3,14 @@ package com.intellermatrix.tasdeeq.server;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 // Excludes Spring Boot's default in-memory user/generated-password auto-config: every /admin/v1
 // and /v1 request is authenticated by our own filters (AdminApiKeyAuthFilter,
 // IntegratorApiKeyAuthFilter), never by form-login/HTTP Basic, so this auto-config is unused —
 // it only added a "Using generated security password" log line on every startup.
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
+@ConfigurationPropertiesScan
 public class TasdeeqServerApplication {
 
     public static void main(String[] args) {

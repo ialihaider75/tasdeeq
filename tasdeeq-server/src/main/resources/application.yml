@@ -15,6 +15,17 @@ tasdeeq:
     encryption-key: ${TSQ_CODE_KEY:}
   admin:
     key: ${TSQ_ADMIN_KEY:}
+  ratelimit:
+    create:
+      per-app:
+        limit: 60
+        window: PT1M
+      per-number:
+        limit: 5
+        window: PT1M
+      per-ip:
+        limit: 20
+        window: PT1M
 
 management:
   endpoints:

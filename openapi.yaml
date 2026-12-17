@@ -94,15 +94,131 @@ paths:
           description: Key revoked (or already absent)
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/verifications:
+    post:
+      summary: Create a verification
+      operationId: createVerification
+      security:
+        - ApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVerificationRequest'
+      responses:
+        '201':
+          description: Verification created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationResponse'
+        '400':
+          description: >
+            An optional field (`channels`, `locale`, or `platform`) has an unknown value, or
+            `claimedNumber` isn't a valid Pakistani mobile number (`code: invalid_number`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          $ref: '#/components/responses/ApiKeyUnauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/verifications/{id}:
+    get:
+      summary: Get a verification
+      operationId: getVerification
+      security:
+        - ApiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Verification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationResponse'
+        '401':
+          $ref: '#/components/responses/ApiKeyUnauthorized'
+        '404':
+          description: >
+            No such verification. Returned identically whether the id doesn't exist at all or
+            belongs to a different client app -- a wrong-app lookup never distinguishes itself
+            from a made-up id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /v1/verifications/{id}/cancel:
+    post:
+      summary: Cancel a pending verification
+      operationId: cancelVerification
+      security:
+        - ApiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Verification cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationResponse'
+        '401':
+          $ref: '#/components/responses/ApiKeyUnauthorized'
+        '404':
+          description: Same uniform not-found behavior as `GET /v1/verifications/{id}`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: The verification is not `PENDING` (already cancelled, expired, or verified).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 components:
   securitySchemes:
     AdminKey:
       type: http
       scheme: bearer
       description: Static admin key from `TSQ_ADMIN_KEY`.
+    ApiKey:
+      type: http
+      scheme: bearer
+      description: Per-client-app API key issued via `POST /admin/v1/apps/{appId}/keys`.
   responses:
     Unauthorized:
       description: Missing, malformed, or wrong admin key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ApiKeyUnauthorized:
+      description: Missing, malformed, unknown, revoked, or inactive-app API key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    RateLimited:
+      description: >
+        One of the `create:app`/`create:number`/`create:ip` buckets (spec §7.3) is exhausted.
+      headers:
+        Retry-After:
+          description: Seconds until the exhausted bucket's window resets.
+          schema:
+            type: integer
       content:
         application/json:
           schema:
@@ -162,3 +278,66 @@ components:
         code:
           type: string
           description: Stable machine-readable error code (spec §8.6).
+    CreateVerificationRequest:
+      type: object
+      description: Every field is optional (FR-1).
+      properties:
+        claimedNumber:
+          type: string
+          description: Any recognisable Pakistani mobile format; normalised to E.164 on create.
+          example: '03001234567'
+        channels:
+          type: array
+          items:
+            type: string
+          description: >
+            Validated against the known channel vocabulary (spec §12.2) but not acted on until
+            M2 -- the `channel` module stays empty for now.
+        externalRef:
+          type: string
+        locale:
+          type: string
+          enum: [en, ur]
+        platform:
+          type: string
+          enum: [android, ios, web]
+    InstructionResponse:
+      type: object
+      description: >
+        Always an empty array in M1 -- declared now so the response shape doesn't change again
+        once a real channel exists (M1-design.md).
+      properties:
+        channel:
+          type: string
+        to:
+          type: string
+        body:
+          type: string
+        link:
+          type: string
+        links:
+          type: object
+          additionalProperties:
+            type: string
+        displayText:
+          type: string
+    VerificationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          example: ver_01JD7K...
+        status:
+          type: string
+          enum: [PENDING, VERIFIED, EXPIRED, FAILED, CANCELLED]
+        expiresAt:
+          type: string
+          format: date-time
+        claimedNumber:
+          type: string
+        externalRef:
+          type: string
+        instructions:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstructionResponse'

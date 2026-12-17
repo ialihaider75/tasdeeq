@@ -1,6 +1,7 @@
 package com.intellermatrix.tasdeeq.server.shared.web;
 
 import com.intellermatrix.tasdeeq.server.shared.ErrorCode;
+import com.intellermatrix.tasdeeq.server.shared.InvalidPhoneNumberException;
 import com.intellermatrix.tasdeeq.server.shared.RateLimitedException;
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
 import org.slf4j.Logger;
@@ -38,6 +39,17 @@ public class ProblemDetailExceptionHandler {
     @ExceptionHandler(TsqApiException.class)
     public ResponseEntity<ProblemDetail> handleTsqApiException(TsqApiException e) {
         return ResponseEntity.status(e.status()).body(problemDetail(e));
+    }
+
+    /** {@link InvalidPhoneNumberException} is a plain {@code RuntimeException}, not a {@link
+     * TsqApiException} -- without this handler it falls through to {@link #handleUnexpected} and
+     * a malformed {@code claimedNumber} becomes a {@code 500}, not the spec's {@code 400
+     * invalid_number}. */
+    @ExceptionHandler(InvalidPhoneNumberException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidPhoneNumber(InvalidPhoneNumberException e) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problemDetail.setProperty("code", ErrorCode.INVALID_NUMBER.code());
+        return ResponseEntity.badRequest().body(problemDetail);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

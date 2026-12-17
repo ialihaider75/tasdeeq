@@ -27,8 +27,11 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ClientAppAuthenticatorImplTest {
 
-    private static final String RAW_KEY = "tsq_live_abcdefghijklmnop";
-    private static final String HASH = ApiKeyHashing.sha256Hex(RAW_KEY);
+    private static final String SECRET = "abcdefghijklmnop";
+    private static final String RAW_KEY = "tsq_live_" + SECRET;
+    // ApiKeyService (the real issuer) hashes only the secret, never the "tsq_live_" prefix --
+    // the fixture must match that or this test would pass against a hash no real key ever has.
+    private static final String HASH = ApiKeyHashing.sha256Hex(SECRET);
 
     @Mock
     private ApiKeyRepository apiKeyRepository;

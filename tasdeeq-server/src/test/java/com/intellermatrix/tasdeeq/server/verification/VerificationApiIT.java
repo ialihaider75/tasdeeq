@@ -236,6 +236,48 @@ class VerificationApiIT extends IntegrationTestSupport {
     }
 
     @Test
+    void FR19_perIpRateLimitHonoursXForwardedForBehindTheTrustedCaddyProxy() {
+        String apiKey = createClientAppAndIssueKey("xff");
+
+        // Default per-ip limit is 20/min (application.yml). Every call here is the same physical
+        // loopback connection -- without server.forward-headers-strategy: framework, Spring would
+        // key every one of them by that same connection address regardless of this header,
+        // collapsing every caller behind the proxy into one shared bucket (the bug this guards).
+        for (int i = 0; i < 20; i++) {
+            given()
+                    .header("Authorization", "Bearer " + apiKey)
+                    .header("X-Forwarded-For", "203.0.113.5")
+                    .contentType(ContentType.JSON)
+                    .body("{}")
+                    .when()
+                    .post("/v1/verifications")
+                    .then()
+                    .statusCode(201);
+        }
+
+        given()
+                .header("Authorization", "Bearer " + apiKey)
+                .header("X-Forwarded-For", "203.0.113.5")
+                .contentType(ContentType.JSON)
+                .body("{}")
+                .when()
+                .post("/v1/verifications")
+                .then()
+                .statusCode(429);
+
+        // A different forwarded-for value must still have its own, unexhausted bucket.
+        given()
+                .header("Authorization", "Bearer " + apiKey)
+                .header("X-Forwarded-For", "203.0.113.9")
+                .contentType(ContentType.JSON)
+                .body("{}")
+                .when()
+                .post("/v1/verifications")
+                .then()
+                .statusCode(201);
+    }
+
+    @Test
     void reviewFocus_noResponseEverContainsTheCodeOrItsEncryptedForm() {
         String apiKey = createClientAppAndIssueKey("nocode");
 

@@ -1,3 +1,11 @@
+server:
+  # The only deployment topology this repo documents (docker-compose.yml + Caddyfile) puts
+  # exactly one trusted reverse proxy (Caddy) in front of tasdeeq-server, which has no exposed
+  # port of its own. Without this, every request's remote address resolves to Caddy's own
+  # container address -- collapsing the per-IP rate-limit bucket (FR-19) into one bucket shared
+  # by every caller -- since Spring ignores X-Forwarded-For unless told to honour it.
+  forward-headers-strategy: framework
+
 spring:
   application:
     name: tasdeeq-server

@@ -97,11 +97,14 @@ Keep this section accurate: update it when you add or change a command.
   `tasdeeq.*` config (spec §12.1).
 - **Layered `internal` packages.** Inside each module's `internal` package, split by role:
   `entity`, `repository`, `service`, `controller`, `dto`, and (when the module has its own auth
-  concerns) `security`, `util`, and (when the module has its own `@ConfigurationProperties` class)
-  `config`. Controllers only extract the request, call one service method, and return the result —
-  no repository calls, entity construction, or business logic in a controller. Apply the split even
-  when a role only has one file — a module with just one service and one properties class still
-  gets `internal/service/` and `internal/config/`, not two bare files directly under `internal`.
+  concerns) `security`, `util`, (when the module has its own `@ConfigurationProperties` class)
+  `config`, and (when the module has a `@Scheduled` trigger) `job`. Controllers only extract the
+  request, call one service method, and return the result — no repository calls, entity
+  construction, or business logic in a controller. A `job` class is the same shape for a clock
+  trigger: it extracts nothing, calls one service method, and holds no business logic of its own
+  — the logic lives in the service it calls, same as a controller. Apply the split even when a
+  role only has one file — a module with just one service and one properties class still gets
+  `internal/service/` and `internal/config/`, not two bare files directly under `internal`.
 - **A cross-cutting request-time policy decision (e.g. rate limiting, quota checks) is business
   logic, not pure delegation, even when it's just one `if (!decision.allowed()) throw`.** Putting
   it inline in a controller violates the controller-thinness rule above just as much as a

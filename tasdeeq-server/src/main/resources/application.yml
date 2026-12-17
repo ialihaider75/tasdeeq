@@ -27,6 +27,7 @@ tasdeeq:
     ttl: PT10M
     code-generation-max-attempts: 10
     code-length: 6
+    expiry-sweep-interval: PT15S
   ratelimit:
     create:
       per-app:

@@ -4,6 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 // Excludes Spring Boot's default in-memory user/generated-password auto-config: every /admin/v1
 // and /v1 request is authenticated by our own filters (AdminApiKeyAuthFilter,
@@ -15,6 +16,7 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 // constructor as a normal autowiring point instead, failing to find beans for nested record
 // params like BucketConfig that are meant to come from property binding, not the bean graph.
 @ConfigurationPropertiesScan
+@EnableScheduling
 public class TasdeeqServerApplication {
 
     public static void main(String[] args) {

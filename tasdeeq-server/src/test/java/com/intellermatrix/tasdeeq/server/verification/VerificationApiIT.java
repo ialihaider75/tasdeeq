@@ -204,6 +204,38 @@ class VerificationApiIT extends IntegrationTestSupport {
     }
 
     @Test
+    void FR19_perNumberRateLimitSharesOneBucketAcrossDifferentRawFormatsOfTheSameNumber() {
+        String apiKey = createClientAppAndIssueKey("samenumberdiffformat");
+
+        // Default per-number limit is 5/min (application.yml) -- exhaust it with one raw format.
+        for (int i = 0; i < 5; i++) {
+            given()
+                    .header("Authorization", "Bearer " + apiKey)
+                    .contentType(ContentType.JSON)
+                    .body("""
+                            { "claimedNumber": "03001234567" }
+                            """)
+                    .when()
+                    .post("/v1/verifications")
+                    .then()
+                    .statusCode(201);
+        }
+
+        // A different raw format of the exact same number must hit the same, now-exhausted
+        // bucket -- if the key weren't normalised, this would get a fresh bucket and succeed.
+        given()
+                .header("Authorization", "Bearer " + apiKey)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "claimedNumber": "+923001234567" }
+                        """)
+                .when()
+                .post("/v1/verifications")
+                .then()
+                .statusCode(429);
+    }
+
+    @Test
     void reviewFocus_noResponseEverContainsTheCodeOrItsEncryptedForm() {
         String apiKey = createClientAppAndIssueKey("nocode");
 

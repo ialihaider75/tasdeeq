@@ -57,6 +57,21 @@ class RateLimitedVerificationCreatorTest {
     }
 
     @Test
+    void FR19_normalizesTheClaimedNumberBeforeUsingItAsTheRateLimitKey() {
+        when(rateLimiter.tryConsume(any(), any())).thenReturn(ALLOWED);
+        CreateCommand cmd = new CreateCommand("0300 123 4567", null, null, null, null);
+        VerificationView expected = new VerificationView("ver_1", "PENDING", Instant.now(), "+923001234567", null);
+        when(verificationService.create("app_1", cmd)).thenReturn(expected);
+
+        creator.create("app_1", cmd, "127.0.0.1");
+
+        // Raw request formats ("0300 123 4567", "+923001234567", "00923001234567", ...) are the
+        // same real number -- the bucket key must be the normalised form so they all share one
+        // bucket, not one each (CLAUDE.md: always normalise through PhoneNumbers before compare).
+        verify(rateLimiter).tryConsume(RateLimitScope.CREATE_NUMBER, "+923001234567");
+    }
+
+    @Test
     void FR19_skipsTheNumberScopeCleanlyWhenNoClaimedNumberWasSent() {
         when(rateLimiter.tryConsume(any(), any())).thenReturn(ALLOWED);
         CreateCommand cmd = new CreateCommand(null, null, null, null, null);

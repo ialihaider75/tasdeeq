@@ -3,6 +3,7 @@ package com.intellermatrix.tasdeeq.server.verification.internal.service;
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimitDecision;
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimitScope;
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimiter;
+import com.intellermatrix.tasdeeq.server.shared.PhoneNumbers;
 import com.intellermatrix.tasdeeq.server.shared.RateLimitedException;
 import com.intellermatrix.tasdeeq.server.verification.internal.dto.CreateCommand;
 import com.intellermatrix.tasdeeq.server.verification.internal.dto.VerificationView;
@@ -32,13 +33,19 @@ public class RateLimitedVerificationCreator {
      * Checks {@link RateLimitScope#CREATE_APP}/{@link RateLimitScope#CREATE_NUMBER}/
      * {@link RateLimitScope#CREATE_IP} in that order, throwing on the first exhausted bucket;
      * {@code CREATE_NUMBER} is skipped cleanly when no claimed number was sent (Review Focus:
-     * unclaimed-mode rate limiting must not throw on the missing scope). Only calls through to
-     * {@link VerificationService#create} once every bucket allows.
+     * unclaimed-mode rate limiting must not throw on the missing scope). The claimed number is
+     * normalised to E.164 before it's used as the bucket key -- per CLAUDE.md's phone-number
+     * rule, two raw formats of the same real number (e.g. {@code "03001234567"} vs.
+     * {@code "+923001234567"}) must share one bucket, not get one each. {@link
+     * VerificationService#create} still normalises {@code cmd} itself too, for callers that
+     * invoke it directly; that second normalisation is a cheap no-op on an already-E.164 string.
+     * Only calls through to {@link VerificationService#create} once every bucket allows.
      */
     public VerificationView create(String clientAppId, CreateCommand cmd, String remoteAddr) {
+        String claimedNumber = cmd.claimedNumber() != null ? PhoneNumbers.normalize(cmd.claimedNumber()) : null;
         consumeOrThrow(RateLimitScope.CREATE_APP, clientAppId);
-        if (cmd.claimedNumber() != null) {
-            consumeOrThrow(RateLimitScope.CREATE_NUMBER, cmd.claimedNumber());
+        if (claimedNumber != null) {
+            consumeOrThrow(RateLimitScope.CREATE_NUMBER, claimedNumber);
         }
         consumeOrThrow(RateLimitScope.CREATE_IP, remoteAddr);
         return verificationService.create(clientAppId, cmd);

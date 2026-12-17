@@ -38,9 +38,11 @@ class ClientAppAuthenticatorImpl implements ClientAppAuthenticator {
 
     @Override
     public ResolvedClientApp authenticate(String bearerToken) {
-        String key = extractKey(bearerToken);
+        // ApiKeyService hashes only the secret portion at issuance, not the "tsq_live_" prefix --
+        // strip it here too, or a legitimately issued key never matches its own stored hash.
+        String secret = extractKey(bearerToken).substring(KEY_PREFIX.length());
 
-        ApiKeyEntity apiKey = apiKeyRepository.findByHash(ApiKeyHashing.sha256Hex(key))
+        ApiKeyEntity apiKey = apiKeyRepository.findByHash(ApiKeyHashing.sha256Hex(secret))
                 .filter(k -> !k.isRevoked())
                 .orElseThrow(() -> unauthorized("unknown or revoked API key"));
 

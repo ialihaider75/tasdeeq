@@ -114,7 +114,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/VerificationResponse'
         '400':
-          description: An optional field (`channels`, `locale`, or `platform`) has an unknown value.
+          description: >
+            An optional field (`channels`, `locale`, or `platform`) has an unknown value, or
+            `claimedNumber` isn't a valid Pakistani mobile number (`code: invalid_number`).
           content:
             application/json:
               schema:

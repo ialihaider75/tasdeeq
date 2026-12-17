@@ -1,14 +1,8 @@
 package com.intellermatrix.tasdeeq.server.verification.internal.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.intellermatrix.tasdeeq.server.shared.IdGenerator;
-import com.intellermatrix.tasdeeq.server.shared.IdPrefix;
 import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationEntity;
-import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationEventEntity;
 import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationEventType;
 import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationStatus;
-import com.intellermatrix.tasdeeq.server.verification.internal.repository.VerificationEventRepository;
 import com.intellermatrix.tasdeeq.server.verification.internal.repository.VerificationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,27 +23,19 @@ import java.util.Optional;
  * committed, since the whole batch would otherwise share one transaction.
  *
  * <p>The lookup uses {@link VerificationRepository#findByIdForUpdate}, not a plain read -- a
- * plain read-then-write isn't enough here. Confirmed by running the race repeatedly: it failed
- * 3 of 5 times with a duplicate {@code verification_event.seq} insert, not an optimistic-lock
- * exception, because both sides can compute the same next seq before either commits. The row
- * lock forces the loser to block until the winner commits and re-read its committed status,
- * so it never reaches that seq computation at all.
+ * plain read-then-write isn't enough here, confirmed by running the race repeatedly. See {@link
+ * VerificationEventRecorder}'s Javadoc for why: the row lock has to be taken before the event
+ * append is even attempted, not just before the status column's own update.
  */
 @Service
 public class PendingVerificationExpirer {
 
     private final VerificationRepository verificationRepository;
-    private final VerificationEventRepository verificationEventRepository;
-    private final IdGenerator idGenerator;
-    private final ObjectMapper objectMapper;
+    private final VerificationEventRecorder eventRecorder;
 
-    PendingVerificationExpirer(
-            VerificationRepository verificationRepository, VerificationEventRepository verificationEventRepository,
-            IdGenerator idGenerator, ObjectMapper objectMapper) {
+    PendingVerificationExpirer(VerificationRepository verificationRepository, VerificationEventRecorder eventRecorder) {
         this.verificationRepository = verificationRepository;
-        this.verificationEventRepository = verificationEventRepository;
-        this.idGenerator = idGenerator;
-        this.objectMapper = objectMapper;
+        this.eventRecorder = eventRecorder;
     }
 
     /** Re-checks {@code PENDING} itself -- the row may already have been cancelled, or expired by
@@ -64,23 +50,7 @@ public class PendingVerificationExpirer {
         VerificationEntity entity = maybeEntity.get();
         entity.setStatus(VerificationStatus.EXPIRED);
         verificationRepository.save(entity);
-        appendExpiredEvent(entity, now);
+        eventRecorder.append(entity, VerificationEventType.EXPIRED, now, Map.of("actor", "system"));
         return true;
-    }
-
-    private void appendExpiredEvent(VerificationEntity entity, Instant occurredAt) {
-        int seq = verificationEventRepository.countByVerification(entity) + 1;
-        String eventId = idGenerator.newId(IdPrefix.EVENT);
-        String payloadJson = serializePayload();
-        verificationEventRepository.save(
-                new VerificationEventEntity(eventId, entity, seq, VerificationEventType.EXPIRED, payloadJson, occurredAt));
-    }
-
-    private String serializePayload() {
-        try {
-            return objectMapper.writeValueAsString(Map.of("actor", "system"));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Failed to serialize verification event payload", e);
-        }
     }
 }

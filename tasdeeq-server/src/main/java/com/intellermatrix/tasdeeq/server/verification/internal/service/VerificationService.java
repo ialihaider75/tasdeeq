@@ -1,7 +1,5 @@
 package com.intellermatrix.tasdeeq.server.verification.internal.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intellermatrix.tasdeeq.server.shared.AesGcmCodeCipher;
 import com.intellermatrix.tasdeeq.server.shared.ErrorCode;
 import com.intellermatrix.tasdeeq.server.shared.IdGenerator;
@@ -15,10 +13,8 @@ import com.intellermatrix.tasdeeq.server.verification.internal.dto.Platform;
 import com.intellermatrix.tasdeeq.server.verification.internal.dto.SupportedLocale;
 import com.intellermatrix.tasdeeq.server.verification.internal.dto.VerificationView;
 import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationEntity;
-import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationEventEntity;
 import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationEventType;
 import com.intellermatrix.tasdeeq.server.verification.internal.entity.VerificationStatus;
-import com.intellermatrix.tasdeeq.server.verification.internal.repository.VerificationEventRepository;
 import com.intellermatrix.tasdeeq.server.verification.internal.repository.VerificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,28 +41,26 @@ public class VerificationService {
     private static final Logger LOG = LoggerFactory.getLogger(VerificationService.class);
 
     private final VerificationRepository verificationRepository;
-    private final VerificationEventRepository verificationEventRepository;
     private final CodeGenerator codeGenerator;
     private final AesGcmCodeCipher codeCipher;
     private final IdGenerator idGenerator;
     private final Clock clock;
     private final VerificationProperties verificationProperties;
-    private final ObjectMapper objectMapper;
+    private final VerificationEventRecorder eventRecorder;
     private final PendingVerificationExpirer pendingVerificationExpirer;
 
     public VerificationService(
-            VerificationRepository verificationRepository, VerificationEventRepository verificationEventRepository,
+            VerificationRepository verificationRepository,
             CodeGenerator codeGenerator, AesGcmCodeCipher codeCipher, IdGenerator idGenerator, Clock clock,
-            VerificationProperties verificationProperties, ObjectMapper objectMapper,
+            VerificationProperties verificationProperties, VerificationEventRecorder eventRecorder,
             PendingVerificationExpirer pendingVerificationExpirer) {
         this.verificationRepository = verificationRepository;
-        this.verificationEventRepository = verificationEventRepository;
         this.codeGenerator = codeGenerator;
         this.codeCipher = codeCipher;
         this.idGenerator = idGenerator;
         this.clock = clock;
         this.verificationProperties = verificationProperties;
-        this.objectMapper = objectMapper;
+        this.eventRecorder = eventRecorder;
         this.pendingVerificationExpirer = pendingVerificationExpirer;
     }
 
@@ -88,7 +82,7 @@ public class VerificationService {
                 id, clientAppId, claimedNumber, codeEnc, VerificationStatus.PENDING,
                 cmd.externalRef(), locale, expiresAt, now);
         verificationRepository.save(entity);
-        appendEvent(entity, VerificationEventType.CREATED, now, Map.of("clientAppId", clientAppId));
+        eventRecorder.append(entity, VerificationEventType.CREATED, now, Map.of("clientAppId", clientAppId));
 
         LOG.info("Created verification {} for client app {} (claimed number {})",
                 id, clientAppId, PhoneNumbers.mask(claimedNumber));
@@ -119,7 +113,7 @@ public class VerificationService {
         }
         entity.setStatus(VerificationStatus.CANCELLED);
         verificationRepository.save(entity);
-        appendEvent(entity, VerificationEventType.CANCELLED, clock.instant(), Map.of("clientAppId", clientAppId));
+        eventRecorder.append(entity, VerificationEventType.CANCELLED, clock.instant(), Map.of("clientAppId", clientAppId));
 
         LOG.info("Cancelled verification {}", id);
         return VerificationView.from(entity);
@@ -169,23 +163,6 @@ public class VerificationService {
     private TsqApiException notFound(String clientAppId, String id) {
         LOG.warn("Verification {} not found for client app {}", id, clientAppId);
         return new TsqApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "No such verification");
-    }
-
-    private void appendEvent(
-            VerificationEntity entity, VerificationEventType type, Instant occurredAt, Map<String, Object> payload) {
-        int seq = verificationEventRepository.countByVerification(entity) + 1;
-        String eventId = idGenerator.newId(IdPrefix.EVENT);
-        String payloadJson = serializePayload(payload);
-        verificationEventRepository.save(
-                new VerificationEventEntity(eventId, entity, seq, type, payloadJson, occurredAt));
-    }
-
-    private String serializePayload(Map<String, Object> payload) {
-        try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Failed to serialize verification event payload", e);
-        }
     }
 
     private void requireValidChannels(List<String> channels) {

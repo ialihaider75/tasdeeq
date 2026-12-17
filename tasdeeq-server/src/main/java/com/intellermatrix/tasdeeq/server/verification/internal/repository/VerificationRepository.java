@@ -19,14 +19,17 @@ public interface VerificationRepository extends JpaRepository<VerificationEntity
     List<VerificationEntity> findByStatus(VerificationStatus status);
 
     /**
-     * Row-locking read used only by {@code PendingVerificationExpirer}. A plain read-then-write
-     * here isn't enough: a concurrent {@code cancel} on the same row can make both sides compute
-     * the same next {@code verification_event.seq} before either commits (Hibernate doesn't
-     * auto-flush a pending {@code verification} update before a query that only touches
-     * {@code verification_event}), causing a duplicate-seq insert failure that has nothing to do
-     * with the {@code @Version} column. {@code SELECT ... FOR UPDATE} forces the loser to block
-     * until the winner commits, then re-read its already-committed status, so it never reaches
-     * that seq computation at all.
+     * Row-locking read used by every writer that changes an existing verification's status --
+     * {@code VerificationService.cancel} and {@code PendingVerificationExpirer.expireIfStillPending}
+     * both go through this, not a plain read. A plain read-then-write isn't enough: two such
+     * writers racing the same row can each compute the same next {@code verification_event.seq}
+     * before either commits (Hibernate doesn't auto-flush a pending {@code verification} update
+     * before a query that only touches {@code verification_event}), causing a duplicate-seq
+     * insert failure -- or worse, a Postgres deadlock if only one side locks and the other
+     * reaches its own write first. {@code SELECT ... FOR UPDATE} forces the loser to block
+     * *before* attempting any write, then re-read the winner's already-committed status, so it
+     * never reaches that seq computation at all. Any new status-changing method on an existing
+     * row must use this, not {@code findById}.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from VerificationEntity v where v.id = :id")

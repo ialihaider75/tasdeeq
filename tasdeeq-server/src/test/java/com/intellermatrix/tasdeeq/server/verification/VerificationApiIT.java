@@ -85,6 +85,23 @@ class VerificationApiIT extends IntegrationTestSupport {
     }
 
     @Test
+    void FR1_rejectsAnInvalidClaimedNumberAsAnInvalidNumberNotAServerError() {
+        String apiKey = createClientAppAndIssueKey("badnumber");
+
+        given()
+                .header("Authorization", "Bearer " + apiKey)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "claimedNumber": "not-a-number" }
+                        """)
+                .when()
+                .post("/v1/verifications")
+                .then()
+                .statusCode(400)
+                .body("code", equalTo("invalid_number"));
+    }
+
+    @Test
     void FR1_rejectsANullChannelsElementAtTheRequestBoundary() {
         String apiKey = createClientAppAndIssueKey("nullchannel");
 

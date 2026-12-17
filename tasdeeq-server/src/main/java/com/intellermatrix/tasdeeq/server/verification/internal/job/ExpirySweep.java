@@ -1,5 +1,6 @@
-package com.intellermatrix.tasdeeq.server.verification.internal.service;
+package com.intellermatrix.tasdeeq.server.verification.internal.job;
 
+import com.intellermatrix.tasdeeq.server.verification.internal.service.VerificationService;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 

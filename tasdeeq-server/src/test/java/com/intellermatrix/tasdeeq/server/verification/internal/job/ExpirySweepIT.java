@@ -1,7 +1,8 @@
-package com.intellermatrix.tasdeeq.server.verification.internal.service;
+package com.intellermatrix.tasdeeq.server.verification.internal.job;
 
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
 import com.intellermatrix.tasdeeq.server.support.IntegrationTestSupport;
+import com.intellermatrix.tasdeeq.server.verification.internal.service.VerificationService;
 import io.restassured.http.ContentType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

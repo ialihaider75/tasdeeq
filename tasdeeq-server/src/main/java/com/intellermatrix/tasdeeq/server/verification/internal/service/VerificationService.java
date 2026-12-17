@@ -52,11 +52,13 @@ public class VerificationService {
     private final Clock clock;
     private final VerificationProperties verificationProperties;
     private final ObjectMapper objectMapper;
+    private final PendingVerificationExpirer pendingVerificationExpirer;
 
     public VerificationService(
             VerificationRepository verificationRepository, VerificationEventRepository verificationEventRepository,
             CodeGenerator codeGenerator, AesGcmCodeCipher codeCipher, IdGenerator idGenerator, Clock clock,
-            VerificationProperties verificationProperties, ObjectMapper objectMapper) {
+            VerificationProperties verificationProperties, ObjectMapper objectMapper,
+            PendingVerificationExpirer pendingVerificationExpirer) {
         this.verificationRepository = verificationRepository;
         this.verificationEventRepository = verificationEventRepository;
         this.codeGenerator = codeGenerator;
@@ -65,6 +67,7 @@ public class VerificationService {
         this.clock = clock;
         this.verificationProperties = verificationProperties;
         this.objectMapper = objectMapper;
+        this.pendingVerificationExpirer = pendingVerificationExpirer;
     }
 
     @Transactional
@@ -97,9 +100,18 @@ public class VerificationService {
         return VerificationView.from(findOwned(clientAppId, id));
     }
 
+    /**
+     * Locks the row ({@link VerificationRepository#findByIdForUpdate}) before deciding anything
+     * -- a plain read here raced the expiry sweep into a Postgres deadlock: both sides would
+     * independently get far enough to attempt an {@code INSERT} for the same {@code
+     * verification_event.seq} before either committed, each then blocking on the other's lock in
+     * a cycle. Locking first means the loser blocks *before* attempting any write at all, then
+     * re-reads the winner's already-committed status and simply reports it's not pending anymore
+     * -- never racing to insert the same event twice.
+     */
     @Transactional
     public VerificationView cancel(String clientAppId, String id) {
-        VerificationEntity entity = findOwned(clientAppId, id);
+        VerificationEntity entity = findOwnedForUpdate(clientAppId, id);
         if (entity.getStatus() != VerificationStatus.PENDING) {
             LOG.warn("Rejected cancel for verification {}: not pending (status={})", id, entity.getStatus());
             throw new TsqApiException(
@@ -113,30 +125,50 @@ public class VerificationService {
         return VerificationView.from(entity);
     }
 
-    @Transactional
+    /**
+     * Each row is expired in its own transaction, via {@link PendingVerificationExpirer}, not all
+     * rows in one: holding one row's lock for the whole batch would make a concurrent {@code
+     * cancel} on an already-processed row wait out the entire remaining sweep for no reason, and
+     * one row's unexpected failure would roll back every other row this tick already committed.
+     * No {@code ObjectOptimisticLockingFailureException} catch is needed here -- {@link
+     * PendingVerificationExpirer#expireIfStillPending} and {@link #cancel} both lock the row
+     * before deciding anything, so whichever one loses the race always blocks until the winner
+     * fully commits, then sees the winner's result and acts on that; it never reaches a write of
+     * its own that a version check could reject.
+     */
+    @Transactional(readOnly = true)
     public int expirePastDue(Instant now) {
         List<VerificationEntity> dueRows =
                 verificationRepository.findByStatusAndExpiresAtBefore(VerificationStatus.PENDING, now);
-        for (VerificationEntity entity : dueRows) {
-            entity.setStatus(VerificationStatus.EXPIRED);
-            verificationRepository.save(entity);
-            appendEvent(entity, VerificationEventType.EXPIRED, now, Map.of("actor", "system"));
+        int expiredCount = 0;
+        for (VerificationEntity dueRow : dueRows) {
+            if (pendingVerificationExpirer.expireIfStillPending(dueRow.getId(), now)) {
+                expiredCount++;
+            }
         }
-        if (dueRows.isEmpty()) {
+        if (expiredCount == 0) {
             LOG.debug("No verifications past due");
         } else {
-            LOG.info("Expired {} verification(s) past due", dueRows.size());
+            LOG.info("Expired {} verification(s) past due", expiredCount);
         }
-        return dueRows.size();
+        return expiredCount;
     }
 
     private VerificationEntity findOwned(String clientAppId, String id) {
         return verificationRepository.findById(id)
                 .filter(entity -> entity.getClientAppId().equals(clientAppId))
-                .orElseThrow(() -> {
-                    LOG.warn("Verification {} not found for client app {}", id, clientAppId);
-                    return new TsqApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "No such verification");
-                });
+                .orElseThrow(() -> notFound(clientAppId, id));
+    }
+
+    private VerificationEntity findOwnedForUpdate(String clientAppId, String id) {
+        return verificationRepository.findByIdForUpdate(id)
+                .filter(entity -> entity.getClientAppId().equals(clientAppId))
+                .orElseThrow(() -> notFound(clientAppId, id));
+    }
+
+    private TsqApiException notFound(String clientAppId, String id) {
+        LOG.warn("Verification {} not found for client app {}", id, clientAppId);
+        return new TsqApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "No such verification");
     }
 
     private void appendEvent(

@@ -102,6 +102,18 @@ Keep this section accurate: update it when you add or change a command.
   no repository calls, entity construction, or business logic in a controller. Apply the split even
   when a role only has one file — a module with just one service and one properties class still
   gets `internal/service/` and `internal/config/`, not two bare files directly under `internal`.
+- **A cross-cutting request-time policy decision (e.g. rate limiting, quota checks) is business
+  logic, not pure delegation, even when it's just one `if (!decision.allowed()) throw`.** Putting
+  it inline in a controller violates the controller-thinness rule above just as much as a
+  repository call would. Give it its own service-level class that composes the infra client
+  (e.g. `ratelimit.RateLimiter`) and the module's aggregate service, and have the controller call
+  that one class instead of the aggregate service directly for that endpoint. Don't fold the
+  policy into the aggregate service either — a policy like this is tied to the HTTP request
+  itself (e.g. the caller's IP), not part of the aggregate's own domain logic, and adding it there
+  would give every method on that service an unrelated infra dependency only one of them needs.
+  Example: `verification.internal.service.RateLimitedVerificationCreator` composes `RateLimiter`
+  and `VerificationService`; `VerificationController` calls only it for `create`, and
+  `VerificationService` itself never depends on `RateLimiter`.
 - **A foreign-key column gets a real JPA relationship** (`@ManyToOne`/`@JoinColumn`, fetched
   `LAZY`), never a raw id `String` field — even if nothing currently needs to navigate the
   association, the DB already enforces it as a real FK, and the entity mapping should say so too.
@@ -285,10 +297,17 @@ public class DbOperations {
   inspect the underlying cause/constraint name to confirm which failure actually happened. Write
   the test for the unrelated-cause case explicitly, not just the one the code is named after.
 - **Every request DTO that accepts external input gets Bean Validation annotations** (`@NotBlank`
-  etc.) and the controller parameter is marked `@Valid`. A generic `@ExceptionHandler(Exception.class)`
-  catch-all must also exist on the project's shared exception handler, so a validation failure (or
-  any other exception nobody named explicitly) still comes back in the project's one error shape
-  instead of a framework default body.
+  etc.) and the controller parameter is marked `@Valid`. A `List<String>` field gets a container
+  element constraint on the type argument itself (e.g. `List<@NotBlank String> channels`), not
+  just an annotation on the list field — otherwise a `null`/blank entry inside an otherwise-valid
+  list sails through `@Valid` and only fails deeper in, or not at all. When a field is optional
+  per spec, don't reach for `@NotBlank` on the field itself (that would wrongly reject the field
+  being absent) — a service-layer check (e.g. the enum `fromValue` convention above) still applies
+  to an optional field's own content; keep both where one exists purely as a defense-in-depth
+  guard for callers that invoke the service directly and so never go through `@Valid` at all. A
+  generic `@ExceptionHandler(Exception.class)` catch-all must also exist on the project's shared
+  exception handler, so a validation failure (or any other exception nobody named explicitly)
+  still comes back in the project's one error shape instead of a framework default body.
 ## Security and privacy — non-negotiable
 
 - The gateway app forwards **only** SMS on the bound SIM whose body matches the configured pattern.

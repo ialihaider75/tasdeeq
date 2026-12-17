@@ -5,5 +5,5 @@ package com.intellermatrix.tasdeeq.server.ratelimit;
  */
 public interface RateLimiter {
 
-    RateLimitDecision tryConsume(String scope, String key);
+    RateLimitDecision tryConsume(RateLimitScope scope, String key);
 }

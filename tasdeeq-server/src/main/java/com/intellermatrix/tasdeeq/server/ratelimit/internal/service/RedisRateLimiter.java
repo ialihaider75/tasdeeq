@@ -1,6 +1,7 @@
 package com.intellermatrix.tasdeeq.server.ratelimit.internal.service;
 
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimitDecision;
+import com.intellermatrix.tasdeeq.server.ratelimit.RateLimitScope;
 import com.intellermatrix.tasdeeq.server.ratelimit.RateLimiter;
 import com.intellermatrix.tasdeeq.server.ratelimit.internal.config.RateLimitProperties;
 import org.slf4j.Logger;
@@ -26,15 +27,15 @@ public class RedisRateLimiter implements RateLimiter {
 
     private final StringRedisTemplate redisTemplate;
     private final RedisScript<List<Long>> tokenBucketScript;
-    private final Map<String, RateLimitProperties.BucketConfig> bucketsByScope;
+    private final Map<RateLimitScope, RateLimitProperties.BucketConfig> bucketsByScope;
 
     public RedisRateLimiter(StringRedisTemplate redisTemplate, RateLimitProperties properties) {
         this.redisTemplate = redisTemplate;
         this.tokenBucketScript = loadScript();
         this.bucketsByScope = Map.of(
-                "create:app", properties.perApp(),
-                "create:number", properties.perNumber(),
-                "create:ip", properties.perIp());
+                RateLimitScope.CREATE_APP, properties.perApp(),
+                RateLimitScope.CREATE_NUMBER, properties.perNumber(),
+                RateLimitScope.CREATE_IP, properties.perIp());
     }
 
     @SuppressWarnings("unchecked")
@@ -48,13 +49,16 @@ public class RedisRateLimiter implements RateLimiter {
     }
 
     @Override
-    public RateLimitDecision tryConsume(String scope, String key) {
+    public RateLimitDecision tryConsume(RateLimitScope scope, String key) {
         RateLimitProperties.BucketConfig bucket = bucketsByScope.get(scope);
         if (bucket == null) {
-            throw new IllegalArgumentException(String.format("Unknown rate-limit scope: %s", scope));
+            // Can't happen today -- bucketsByScope covers every RateLimitScope value -- but stays
+            // as a guard against a future scope being added to the enum without a matching entry
+            // here (and in RateLimitProperties) in the same change.
+            throw new IllegalArgumentException(String.format("No bucket configured for rate-limit scope: %s", scope));
         }
 
-        String redisKey = String.format("tsq:rl:%s:%s", scope, key);
+        String redisKey = String.format("tsq:rl:%s:%s", scope.value(), key);
         List<Long> result = redisTemplate.execute(tokenBucketScript, List.of(redisKey),
                 String.valueOf(bucket.window().toSeconds()));
 

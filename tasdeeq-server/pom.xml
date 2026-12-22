@@ -19,6 +19,10 @@
     <properties>
         <springdoc-openapi.version>2.10.1</springdoc-openapi.version>
         <libphonenumber.version>9.0.43</libphonenumber.version>
+        <cucumber.version>7.20.1</cucumber.version>
+        <!-- Matches junit-jupiter 5.12.2's own platform version (spring-boot-dependencies managed).
+             junit-platform-suite isn't itself BOM-managed, so it's pinned explicitly here. -->
+        <junit-platform.version>1.12.2</junit-platform.version>
     </properties>
 
     <dependencies>
@@ -97,6 +101,34 @@
         <dependency>
             <groupId>io.rest-assured</groupId>
             <artifactId>rest-assured</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-java</artifactId>
+            <version>${cucumber.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-junit-platform-engine</artifactId>
+            <version>${cucumber.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- CucumberContextConfiguration: boots the Cucumber scenario inside the same Spring
+                 context IntegrationTestSupport's subclasses share, per spec section 14. -->
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-spring</artifactId>
+            <version>${cucumber.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Suite/IncludeEngines/SelectClasspathResource for CucumberIT: not pulled in by any
+                 existing starter. -->
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-suite</artifactId>
+            <version>${junit-platform.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

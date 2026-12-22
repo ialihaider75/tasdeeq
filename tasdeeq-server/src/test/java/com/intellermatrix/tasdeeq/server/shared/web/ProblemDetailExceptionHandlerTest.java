@@ -27,7 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * filter bean itself is still constructed (just never invoked) and needs it to assemble.
  * {@code tasdeeq.admin.key} is likewise given a dummy value: {@code AdminApiKeyAuthFilter} fails
  * fast on a blank key, and this slice has no active profile to pick one up from
- * {@code application-test.yml}.
+ * {@code application-test.yml}. Never add {@code @ActiveProfiles("test")} to this class:
+ * {@link ThrowawayController} is {@code @Profile("!test")}, so activating "test" here would make
+ * it disappear from this slice's own context too.
  */
 @WebMvcTest(controllers = ThrowawayController.class)
 @AutoConfigureMockMvc(addFilters = false)

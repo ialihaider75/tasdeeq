@@ -40,6 +40,12 @@ tasdeeq:
         limit: 20
         window: PT1M
 
+springdoc:
+  api-docs:
+    # Pins the emitted document to the 3.0.x family to match the committed openapi.yaml (declared
+    # "openapi: 3.0.3") -- springdoc 2.x otherwise defaults to emitting 3.1.0-style schemas.
+    version: openapi_3_0
+
 management:
   endpoints:
     web:

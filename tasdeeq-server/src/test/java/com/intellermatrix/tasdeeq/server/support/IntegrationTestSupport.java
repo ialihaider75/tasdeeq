@@ -52,8 +52,12 @@ public abstract class IntegrationTestSupport {
     @Autowired protected DbOperations dbOperations;
     @LocalServerPort protected int port;
 
+    // protected, not package-private: Cucumber doesn't invoke JUnit Jupiter's @BeforeEach at all
+    // (it has its own hook model), so VerificationLifecycleSteps calls this directly from a
+    // io.cucumber.java.Before hook instead -- that only compiles if a different-package subclass
+    // can see it.
     @BeforeEach
-    void resetState() {
+    protected void resetState() {
         RestAssured.baseURI = "http://localhost";
         RestAssured.port = port;
         dbOperations.clearDatabase();

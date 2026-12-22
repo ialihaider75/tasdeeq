@@ -30,11 +30,21 @@ class OpenApiContractIT extends IntegrationTestSupport {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> loadCommittedPaths() throws IOException {
+        Path openApiYaml = Path.of("..", "openapi.yaml");
+        if (!Files.exists(openApiYaml)) {
+            throw new IllegalStateException(String.format(
+                    "Committed openapi.yaml not found at %s (expected module working directory to be"
+                            + " the Maven module root)", openApiYaml.toAbsolutePath()));
+        }
         Map<String, Object> document;
-        try (var in = Files.newInputStream(Path.of("..", "openapi.yaml"))) {
+        try (var in = Files.newInputStream(openApiYaml)) {
             document = new Yaml().load(in);
         }
-        return (Map<String, Object>) document.get("paths");
+        Object paths = document.get("paths");
+        if (paths == null) {
+            throw new IllegalStateException(String.format("%s has no top-level 'paths' key", openApiYaml));
+        }
+        return (Map<String, Object>) paths;
     }
 
     private Map<String, Object> fetchLivePaths() {

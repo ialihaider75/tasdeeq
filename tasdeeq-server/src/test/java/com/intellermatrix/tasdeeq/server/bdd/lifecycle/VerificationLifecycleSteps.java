@@ -1,12 +1,12 @@
-package com.intellermatrix.tasdeeq.server.bdd;
+package com.intellermatrix.tasdeeq.server.bdd.lifecycle;
 
+import com.intellermatrix.tasdeeq.server.bdd.support.VerificationHttpFixtures;
 import com.intellermatrix.tasdeeq.server.support.IntegrationTestSupport;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import io.cucumber.spring.CucumberContextConfiguration;
-import io.restassured.http.ContentType;
 import org.springframework.test.context.TestPropertySource;
 
 import java.time.Duration;
@@ -17,6 +17,12 @@ import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 
+/**
+ * Covers only the expiry and cross-app-isolation scenarios. The self-cancel scenario lives in the
+ * sibling {@code bdd.cancellation} package/context instead: it needs the default (long) TTL to be
+ * deterministically race-free against the sweep, and TTL is one Spring-context-wide value, so it
+ * can't share this class's {@code ttl=PT1S} context.
+ */
 @CucumberContextConfiguration
 @TestPropertySource(properties = {
         "tasdeeq.verification.ttl=PT1S",
@@ -37,38 +43,24 @@ public class VerificationLifecycleSteps extends IntegrationTestSupport {
 
     @Given("a registered client app with an active API key")
     public void aRegisteredClientAppWithAnActiveApiKey() {
-        currentApiKey = registerClientAppAndIssueKey("bdd-single");
+        currentApiKey = VerificationHttpFixtures.registerClientAppAndIssueKey(ADMIN_KEY, "bdd-single");
     }
 
     @Given("two registered client apps, A and B")
     public void twoRegisteredClientApps() {
-        apiKeyByLabel.put("A", registerClientAppAndIssueKey("bdd-app-a"));
-        apiKeyByLabel.put("B", registerClientAppAndIssueKey("bdd-app-b"));
+        apiKeyByLabel.put("A", VerificationHttpFixtures.registerClientAppAndIssueKey(ADMIN_KEY, "bdd-app-a"));
+        apiKeyByLabel.put("B", VerificationHttpFixtures.registerClientAppAndIssueKey(ADMIN_KEY, "bdd-app-b"));
     }
 
     @When("it creates a verification for claimed number {string} with a 1 second TTL")
     public void itCreatesAVerificationForClaimedNumber(String claimedNumber) {
-        currentVerificationId = createVerification(currentApiKey, claimedNumber);
-    }
-
-    @When("it creates a verification for claimed number {string}")
-    public void itCreatesAVerificationForClaimedNumberNoTtlClause(String claimedNumber) {
-        currentVerificationId = createVerification(currentApiKey, claimedNumber);
-    }
-
-    @When("it cancels that verification")
-    public void itCancelsThatVerification() {
-        given()
-                .header("Authorization", "Bearer " + currentApiKey)
-                .when()
-                .post("/v1/verifications/" + currentVerificationId + "/cancel")
-                .then()
-                .statusCode(200);
+        currentVerificationId = VerificationHttpFixtures.createVerification(currentApiKey, claimedNumber);
     }
 
     @When("client app {word} creates a verification")
     public void clientAppCreatesAVerification(String label) {
-        currentVerificationId = createVerification(apiKeyByLabel.get(label), "03001234567");
+        currentVerificationId =
+                VerificationHttpFixtures.createVerification(apiKeyByLabel.get(label), "03001234567");
     }
 
     @When("1 second passes and the expiry sweep runs")
@@ -119,38 +111,5 @@ public class VerificationLifecycleSteps extends IntegrationTestSupport {
                 .post("/v1/verifications/" + currentVerificationId + "/cancel")
                 .then()
                 .statusCode(404);
-    }
-
-    private String createVerification(String apiKey, String claimedNumber) {
-        return given()
-                .header("Authorization", "Bearer " + apiKey)
-                .contentType(ContentType.JSON)
-                .body(String.format("{ \"claimedNumber\": \"%s\" }", claimedNumber))
-                .when()
-                .post("/v1/verifications")
-                .then()
-                .statusCode(201)
-                .extract().path("id");
-    }
-
-    private String registerClientAppAndIssueKey(String name) {
-        String appId =
-                given()
-                        .header("Authorization", "Bearer " + ADMIN_KEY)
-                        .contentType(ContentType.JSON)
-                        .body(String.format("{ \"name\": \"%s\", \"displayName\": \"%s\" }", name, name))
-                        .when()
-                        .post("/admin/v1/apps")
-                        .then()
-                        .statusCode(201)
-                        .extract().path("id");
-
-        return given()
-                .header("Authorization", "Bearer " + ADMIN_KEY)
-                .when()
-                .post("/admin/v1/apps/" + appId + "/keys")
-                .then()
-                .statusCode(201)
-                .extract().path("key");
     }
 }

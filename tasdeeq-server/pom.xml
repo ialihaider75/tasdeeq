@@ -124,8 +124,8 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <!-- Suite/IncludeEngines/SelectClasspathResource for CucumberIT/VerificationCancellationIT:
-                 not pulled in by any existing starter. -->
+            <!-- Suite/IncludeEngines/SelectClasspathResource for VerificationLifecycleIT and
+                 VerificationCancellationIT: not pulled in by any existing starter. -->
             <groupId>org.junit.platform</groupId>
             <artifactId>junit-platform-suite</artifactId>
             <version>${junit-platform.version}</version>

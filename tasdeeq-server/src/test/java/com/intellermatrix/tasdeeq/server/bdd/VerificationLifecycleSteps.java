@@ -51,6 +51,21 @@ public class VerificationLifecycleSteps extends IntegrationTestSupport {
         currentVerificationId = createVerification(currentApiKey, claimedNumber);
     }
 
+    @When("it creates a verification for claimed number {string}")
+    public void itCreatesAVerificationForClaimedNumberNoTtlClause(String claimedNumber) {
+        currentVerificationId = createVerification(currentApiKey, claimedNumber);
+    }
+
+    @When("it cancels that verification")
+    public void itCancelsThatVerification() {
+        given()
+                .header("Authorization", "Bearer " + currentApiKey)
+                .when()
+                .post("/v1/verifications/" + currentVerificationId + "/cancel")
+                .then()
+                .statusCode(200);
+    }
+
     @When("client app {word} creates a verification")
     public void clientAppCreatesAVerification(String label) {
         currentVerificationId = createVerification(apiKeyByLabel.get(label), "03001234567");

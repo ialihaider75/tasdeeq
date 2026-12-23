@@ -11,6 +11,7 @@ import com.intellermatrix.tasdeeq.server.shared.IdGenerator;
 import com.intellermatrix.tasdeeq.server.shared.IdPrefix;
 import com.intellermatrix.tasdeeq.server.shared.Sha256Hashing;
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -127,7 +129,8 @@ class PairingServiceTest {
         when(pairingTokenRepository.findByTokenHashForUpdate(Sha256Hashing.sha256Hex("raw-token")))
                 .thenReturn(Optional.of(pairingToken));
         when(idGenerator.newId(IdPrefix.DEVICE)).thenReturn("dev_1");
-        when(gatewayDeviceRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("dup"));
+        when(gatewayDeviceRepository.saveAndFlush(any()))
+                .thenThrow(constraintViolation("uq_gateway_device_label"));
         PairingService service = new PairingService(pairingTokenRepository, gatewayDeviceRepository, idGenerator, clock);
 
         assertThatThrownBy(() -> service.pair("raw-token", "03211234567", null, null))
@@ -137,5 +140,34 @@ class PairingServiceTest {
                     assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(ex.code()).isEqualTo(ErrorCode.DEVICE_LABEL_TAKEN);
                 });
+    }
+
+    @Test
+    void FR12_rejectsPairingWhenAnotherDeviceAlreadyHoldsTheSameGatewayNumber() {
+        // Two physical SIMs can never share one real MSISDN -- gateway_device.gateway_number is
+        // UNIQUE, and a collision must be reported as gateway_number_taken, not mistaken for the
+        // unrelated label-uniqueness constraint that throws the same exception type.
+        DevicePairingTokenEntity pairingToken = new DevicePairingTokenEntity(
+                Sha256Hashing.sha256Hex("raw-token"), "pixel-1", clock.instant());
+        when(pairingTokenRepository.findByTokenHashForUpdate(Sha256Hashing.sha256Hex("raw-token")))
+                .thenReturn(Optional.of(pairingToken));
+        when(idGenerator.newId(IdPrefix.DEVICE)).thenReturn("dev_1");
+        when(gatewayDeviceRepository.saveAndFlush(any()))
+                .thenThrow(constraintViolation("uq_gateway_device_gateway_number"));
+        PairingService service = new PairingService(pairingTokenRepository, gatewayDeviceRepository, idGenerator, clock);
+
+        assertThatThrownBy(() -> service.pair("raw-token", "03211234567", null, null))
+                .isInstanceOf(TsqApiException.class)
+                .satisfies(e -> {
+                    TsqApiException ex = (TsqApiException) e;
+                    assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.code()).isEqualTo(ErrorCode.GATEWAY_NUMBER_TAKEN);
+                });
+    }
+
+    private static DataIntegrityViolationException constraintViolation(String constraintName) {
+        ConstraintViolationException cause =
+                new ConstraintViolationException("duplicate key", new SQLException("duplicate key"), constraintName);
+        return new DataIntegrityViolationException("duplicate key", cause);
     }
 }

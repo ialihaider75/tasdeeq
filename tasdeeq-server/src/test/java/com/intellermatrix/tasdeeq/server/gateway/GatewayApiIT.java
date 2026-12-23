@@ -262,4 +262,84 @@ class GatewayApiIT extends IntegrationTestSupport {
                 .when().post("/gateway/v1/pair")
                 .then().statusCode(201);
     }
+
+    @Test
+    void FR12_rejectsAPairingTokenLabelLongerThanTheColumnWidth() {
+        // device_pairing_token.label is VARCHAR(100) -- without a boundary check this would
+        // reach the DB as a truncation DataIntegrityViolationException, indistinguishable from
+        // the intended unique-constraint violation in PairingService's catch block.
+        String tooLong = "x".repeat(101);
+        given()
+                .header("Authorization", "Bearer " + ADMIN_KEY)
+                .contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "label": "%s" }
+                        """, tooLong))
+                .when().post("/admin/v1/devices/pairing-tokens")
+                .then().statusCode(400).body("code", equalTo("validation_failed"));
+    }
+
+    @Test
+    void FR12_rejectsAnAppVersionLongerThanTheColumnWidth() {
+        String token =
+                given()
+                        .header("Authorization", "Bearer " + ADMIN_KEY)
+                        .contentType(ContentType.JSON)
+                        .body("""
+                                { "label": "oversized-app-version" }
+                                """)
+                        .when().post("/admin/v1/devices/pairing-tokens")
+                        .then().statusCode(201)
+                        .extract().path("token");
+
+        // gateway_device.app_version is VARCHAR(50) -- same truncation risk as the label case.
+        String tooLong = "9".repeat(51);
+        given().contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "token": "%s", "gatewayNumber": "03211234567", "appVersion": "%s" }
+                        """, token, tooLong))
+                .when().post("/gateway/v1/pair")
+                .then().statusCode(400).body("code", equalTo("validation_failed"));
+    }
+
+    @Test
+    void FR12_rejectsPairingADeviceWithAGatewayNumberAlreadyHeldByAnotherDevice() {
+        String firstToken =
+                given()
+                        .header("Authorization", "Bearer " + ADMIN_KEY)
+                        .contentType(ContentType.JSON)
+                        .body("""
+                                { "label": "dup-number-device-a" }
+                                """)
+                        .when().post("/admin/v1/devices/pairing-tokens")
+                        .then().statusCode(201)
+                        .extract().path("token");
+
+        given().contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "token": "%s", "gatewayNumber": "03211234567" }
+                        """, firstToken))
+                .when().post("/gateway/v1/pair")
+                .then().statusCode(201);
+
+        String secondToken =
+                given()
+                        .header("Authorization", "Bearer " + ADMIN_KEY)
+                        .contentType(ContentType.JSON)
+                        .body("""
+                                { "label": "dup-number-device-b" }
+                                """)
+                        .when().post("/admin/v1/devices/pairing-tokens")
+                        .then().statusCode(201)
+                        .extract().path("token");
+
+        // A different device, different label, but the *same real SIM number* -- two physical
+        // phones cannot share one MSISDN, so this must be rejected, not silently accepted.
+        given().contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "token": "%s", "gatewayNumber": "03211234567" }
+                        """, secondToken))
+                .when().post("/gateway/v1/pair")
+                .then().statusCode(409).body("code", equalTo("gateway_number_taken"));
+    }
 }

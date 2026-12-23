@@ -188,6 +188,19 @@ HTTP, an integration test.
   Never start containers in individual IT classes; add any new container to the base class.
 - ITs call the API through **RestAssured** (black-box, random port) or **MockMvc** (when inspecting
   Spring MVC details), and check state through `DbOperations`, not through production repositories.
+- **An IT's package and name say what kind of test it is — this distinction matters, don't
+  default a new IT into the wrong one.** A **black-box HTTP endpoint IT** (RestAssured/MockMvc
+  against real requests, covering everything a module's controllers expose) lives directly under
+  the module's own test package — never nested under `internal.service`/`internal.controller` —
+  named `<Module>ApiIT` (e.g. `tenant.AdminApiIT`, `verification.VerificationApiIT`,
+  `gateway.GatewayApiIT`). A **service-level IT** that calls one service method directly
+  (`@Autowired`, in-process, no HTTP — typically proving a locking/concurrency guarantee or an
+  edge case cheaper to exercise below the HTTP layer) stays under `internal.service`, named after
+  what it proves (e.g. `PendingVerificationExpirerIT`, `GatewayNumberSelectorImplIT`,
+  `PairingServiceConcurrencyIT`). Found and corrected during M2-T1 review: a `PairingServiceIT`
+  had been placed in `gateway.internal.service` while actually driving both of that module's
+  endpoints over real HTTP — moved to `gateway.GatewayApiIT` to match the `AdminApiIT`/
+  `VerificationApiIT` precedent. Check this placement question *before* naming a new IT, not after.
 - Each IT starts from a clean state: `@BeforeEach` truncates all tables (except Flyway history) and
   flushes Redis.
 - BDD (Cucumber) scenarios run as ITs on top of the same base class.

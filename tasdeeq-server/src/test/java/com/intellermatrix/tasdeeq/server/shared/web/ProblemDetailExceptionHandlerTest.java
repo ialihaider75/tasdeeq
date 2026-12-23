@@ -1,12 +1,13 @@
 package com.intellermatrix.tasdeeq.server.shared.web;
 
+import com.intellermatrix.tasdeeq.server.gateway.DeviceAuthenticator;
 import com.intellermatrix.tasdeeq.server.tenant.ClientAppAuthenticator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,7 +28,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * filter bean itself is still constructed (just never invoked) and needs it to assemble.
  * {@code tasdeeq.admin.key} is likewise given a dummy value: {@code AdminApiKeyAuthFilter} fails
  * fast on a blank key, and this slice has no active profile to pick one up from
- * {@code application-test.yml}. Never add {@code @ActiveProfiles("test")} to this class:
+ * {@code application-test.yml}. {@link DeviceAuthenticator} is mocked for the same reason as
+ * {@link ClientAppAuthenticator} -- {@code DeviceCredentialAuthFilter} (M2-T1) is a {@code Filter}
+ * bean too, and its own real implementation needs the JPA {@code GatewayDeviceRepository}, which
+ * this slice doesn't load. Never add {@code @ActiveProfiles("test")} to this class:
  * {@link ThrowawayController} is {@code @Profile("!test")}, so activating "test" here would make
  * it disappear from this slice's own context too.
  */
@@ -39,8 +43,11 @@ class ProblemDetailExceptionHandlerTest {
     @org.springframework.beans.factory.annotation.Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private ClientAppAuthenticator clientAppAuthenticator;
+
+    @MockitoBean
+    private DeviceAuthenticator deviceAuthenticator;
 
     @Test
     void mapsTsqApiExceptionToAProblemDetailWithTheStableCode() throws Exception {

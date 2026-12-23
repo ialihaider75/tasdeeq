@@ -81,6 +81,42 @@ public class DbOperations {
                 String.class, verificationId, seq);
     }
 
+    public String deviceHealth(String deviceId) {
+        return jdbc.queryForObject("SELECT health FROM gateway_device WHERE id = ?", String.class, deviceId);
+    }
+
+    public boolean pairingTokenUsed(String tokenHash) {
+        Boolean used = jdbc.queryForObject(
+                "SELECT used_at IS NOT NULL FROM device_pairing_token WHERE token_hash = ?", Boolean.class, tokenHash);
+        return Boolean.TRUE.equals(used);
+    }
+
+    public int countGatewayDevices() {
+        return jdbc.queryForObject("SELECT count(*) FROM gateway_device", Integer.class);
+    }
+
+    /** Seeds a {@code HEALTHY}, never-selected device directly, bypassing the real pairing flow. */
+    public void insertHealthyDevice(String id, String gatewayNumber) {
+        jdbc.update("""
+                INSERT INTO gateway_device (id, label, gateway_number, credential_hash, health, paired_at)
+                VALUES (?, ?, ?, ?, 'HEALTHY', ?)
+                """,
+                id, id, gatewayNumber, id + "-hash", Timestamp.from(Instant.now()));
+    }
+
+    /** Seeds an already-hashed, unused pairing token directly, bypassing the admin endpoint. */
+    public void insertPairingToken(String tokenHash, String label) {
+        jdbc.update(
+                "INSERT INTO device_pairing_token (token_hash, label, created_at) VALUES (?, ?, ?)",
+                tokenHash, label, Timestamp.from(Instant.now()));
+    }
+
+    public boolean devicePaired(String label) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM gateway_device WHERE label = ?", Integer.class, label);
+        return count != null && count > 0;
+    }
+
     public void insertPendingVerification(String id, String clientAppId, String codeEnc, Instant expiresAt) {
         jdbc.update("""
                 INSERT INTO verification (id, client_app_id, code_enc, status, expires_at, created_at)

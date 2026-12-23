@@ -7,7 +7,7 @@ import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppEntity;
 import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppStatus;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ApiKeyRepository;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ClientAppRepository;
-import com.intellermatrix.tasdeeq.server.tenant.internal.util.ApiKeyHashing;
+import com.intellermatrix.tasdeeq.server.shared.Sha256Hashing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -31,7 +31,7 @@ class ClientAppAuthenticatorImplTest {
     private static final String RAW_KEY = "tsq_live_" + SECRET;
     // ApiKeyService (the real issuer) hashes only the secret, never the "tsq_live_" prefix --
     // the fixture must match that or this test would pass against a hash no real key ever has.
-    private static final String HASH = ApiKeyHashing.sha256Hex(SECRET);
+    private static final String HASH = Sha256Hashing.sha256Hex(SECRET);
 
     @Mock
     private ApiKeyRepository apiKeyRepository;

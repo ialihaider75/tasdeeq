@@ -5,9 +5,15 @@ CREATE TABLE device_pairing_token (
     used_at    TIMESTAMPTZ
 );
 
+-- A label is only meant to distinguish pending pairings from each other (it has no purpose once
+-- its token is spent, and a spent token's label shouldn't block reusing that name later) -- so
+-- the uniqueness is scoped to still-unused tokens, not the column as a whole.
+CREATE UNIQUE INDEX idx_device_pairing_token_pending_label
+    ON device_pairing_token (label) WHERE used_at IS NULL;
+
 CREATE TABLE gateway_device (
     id                VARCHAR(30)  PRIMARY KEY,
-    label             VARCHAR(100) NOT NULL,
+    label             VARCHAR(100) NOT NULL UNIQUE,
     gateway_number    VARCHAR(20)  NOT NULL,
     credential_hash   VARCHAR(255) NOT NULL UNIQUE,
     app_version       VARCHAR(50),

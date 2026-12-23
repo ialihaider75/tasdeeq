@@ -15,6 +15,7 @@ import com.intellermatrix.tasdeeq.server.shared.Sha256Hashing;
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,7 +54,20 @@ public class PairingService {
     public CreatePairingTokenResponse createPairingToken(String label) {
         String token = randomSecret();
         String tokenHash = Sha256Hashing.sha256Hex(token);
-        pairingTokenRepository.save(new DevicePairingTokenEntity(tokenHash, label, clock.instant()));
+        try {
+            // saveAndFlush, not save: this method is @Transactional (unlike ApiKeyService's,
+            // whose plain save() flushes immediately in its own mini-transaction), so a plain
+            // save() only enqueues the INSERT -- it wouldn't actually hit Postgres, and so
+            // couldn't throw, until commit time, which happens in the transactional proxy after
+            // this method has already returned past this catch block entirely.
+            pairingTokenRepository.saveAndFlush(new DevicePairingTokenEntity(tokenHash, label, clock.instant()));
+        } catch (DataIntegrityViolationException e) {
+            // Only one realistic cause reaches this: the partial unique index rejecting a second
+            // still-pending token for a label already pending (token_hash colliding is a 256-bit
+            // random value, as practically impossible as the ULID PK collisions ApiKeyService/
+            // ClientAppService already accept the same risk on).
+            throw labelTaken(label);
+        }
         LOG.info("Issued a device pairing token for label '{}'", label);
         return new CreatePairingTokenResponse(token);
     }
@@ -61,7 +75,7 @@ public class PairingService {
     @Transactional
     public PairResponse pair(String rawToken, String gatewayNumber, String appVersion, String androidVersion) {
         String tokenHash = Sha256Hashing.sha256Hex(rawToken);
-        DevicePairingTokenEntity pairingToken = pairingTokenRepository.findById(tokenHash)
+        DevicePairingTokenEntity pairingToken = pairingTokenRepository.findByTokenHashForUpdate(tokenHash)
                 .filter(entity -> !entity.isUsed())
                 .orElseThrow(PairingService::invalidToken);
 
@@ -74,7 +88,18 @@ public class PairingService {
         GatewayDeviceEntity device = new GatewayDeviceEntity(
                 idGenerator.newId(IdPrefix.DEVICE), pairingToken.getLabel(), normalizedNumber, credentialHash,
                 appVersion, androidVersion, DeviceHealth.HEALTHY, clock.instant());
-        gatewayDeviceRepository.save(device);
+        try {
+            // saveAndFlush for the same reason as createPairingToken above. The flush also
+            // pushes the pending pairingToken.usedAt update (same persistence context) to
+            // Postgres in the same round trip -- if this insert is rejected and we throw, the
+            // enclosing @Transactional rolls back both, so the token isn't burned on a failed
+            // pairing attempt.
+            gatewayDeviceRepository.saveAndFlush(device);
+        } catch (DataIntegrityViolationException e) {
+            // The token's own label was free among *pending* tokens (that's checked at issuance),
+            // but an already-paired device can still hold this label permanently.
+            throw labelTaken(pairingToken.getLabel());
+        }
 
         LOG.info("Paired device {} ('{}') with gateway number {}",
                 device.getId(), pairingToken.getLabel(), PhoneNumbers.mask(normalizedNumber));
@@ -84,6 +109,13 @@ public class PairingService {
     private static TsqApiException invalidToken() {
         LOG.warn("Rejected pairing attempt: unknown or already-used pairing token");
         return new TsqApiException(HttpStatus.NOT_FOUND, ErrorCode.PAIRING_TOKEN_INVALID, "Invalid pairing token");
+    }
+
+    private static TsqApiException labelTaken(String label) {
+        LOG.warn("Rejected: device label '{}' is already pending or paired", label);
+        return new TsqApiException(
+                HttpStatus.CONFLICT, ErrorCode.DEVICE_LABEL_TAKEN,
+                String.format("A device labeled '%s' is already pending or paired", label));
     }
 
     private String randomSecret() {

@@ -76,6 +76,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /admin/v1/devices/pairing-tokens:
+    post:
+      summary: Issue a one-time device pairing token
+      operationId: createPairingToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePairingTokenRequest'
+      responses:
+        '201':
+          description: >
+            Pairing token created. This is the only response that ever returns the raw token;
+            only its hash is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatePairingTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /gateway/v1/pair:
+    post:
+      summary: Exchange a one-time pairing token for a device credential
+      operationId: pairDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairRequest'
+      responses:
+        '201':
+          description: >
+            Device paired. This is the only response that ever returns the raw credential; only
+            its hash is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairResponse'
+        '404':
+          description: >
+            The pairing token is unknown or already used -- both look identical, same
+            cross-tenant-safety reasoning as other id lookups in this API.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /admin/v1/keys/{keyId}:
     delete:
       summary: Revoke an API key
@@ -259,6 +307,42 @@ components:
           example: tsq_live_abc123...
         prefix:
           type: string
+    CreatePairingTokenRequest:
+      type: object
+      required: [label]
+      properties:
+        label:
+          type: string
+          description: Lets the admin name/tell apart several pending pairings before any device connects.
+    CreatePairingTokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Shown exactly once; only its SHA-256 hash is stored.
+    PairRequest:
+      type: object
+      required: [token, gatewayNumber]
+      properties:
+        token:
+          type: string
+        gatewayNumber:
+          type: string
+          description: The bound SIM's number, in any recognisable Pakistani mobile format.
+          example: '03211234567'
+        appVersion:
+          type: string
+        androidVersion:
+          type: string
+    PairResponse:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          example: dev_01JD7K...
+        credential:
+          type: string
+          description: Shown exactly once; only its SHA-256 hash is stored.
     ProblemDetail:
       type: object
       properties:

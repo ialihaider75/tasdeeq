@@ -13,6 +13,7 @@ import com.intellermatrix.tasdeeq.server.shared.IdPrefix;
 import com.intellermatrix.tasdeeq.server.shared.PhoneNumbers;
 import com.intellermatrix.tasdeeq.server.shared.Sha256Hashing;
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,6 +36,11 @@ public class PairingService {
     private static final Logger LOG = LoggerFactory.getLogger(PairingService.class);
 
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    // Named explicitly in V4__gateway.sql (not left to Postgres's implicit naming) so the two
+    // unique constraints on gateway_device can be told apart here -- both throw the same
+    // DataIntegrityViolationException, but they mean different things to the caller.
+    private static final String GATEWAY_NUMBER_CONSTRAINT = "uq_gateway_device_gateway_number";
 
     private final DevicePairingTokenRepository pairingTokenRepository;
     private final GatewayDeviceRepository gatewayDeviceRepository;
@@ -96,8 +102,13 @@ public class PairingService {
             // pairing attempt.
             gatewayDeviceRepository.saveAndFlush(device);
         } catch (DataIntegrityViolationException e) {
-            // The token's own label was free among *pending* tokens (that's checked at issuance),
-            // but an already-paired device can still hold this label permanently.
+            // Two distinct, real causes share this catch -- told apart by constraint name rather
+            // than assuming either one, so a collision is never misreported as the other.
+            if (violatesConstraint(e, GATEWAY_NUMBER_CONSTRAINT)) {
+                throw gatewayNumberTaken(normalizedNumber);
+            }
+            // The token's own label was free among *pending* tokens (checked at issuance), but
+            // an already-paired device can still hold this label permanently.
             throw labelTaken(pairingToken.getLabel());
         }
 
@@ -116,6 +127,19 @@ public class PairingService {
         return new TsqApiException(
                 HttpStatus.CONFLICT, ErrorCode.DEVICE_LABEL_TAKEN,
                 String.format("A device labeled '%s' is already pending or paired", label));
+    }
+
+    private static TsqApiException gatewayNumberTaken(String gatewayNumber) {
+        LOG.warn("Rejected pairing attempt: gateway number {} is already registered to another device",
+                PhoneNumbers.mask(gatewayNumber));
+        return new TsqApiException(
+                HttpStatus.CONFLICT, ErrorCode.GATEWAY_NUMBER_TAKEN,
+                "This gateway number is already registered to another device");
+    }
+
+    private static boolean violatesConstraint(DataIntegrityViolationException e, String constraintName) {
+        return e.getCause() instanceof ConstraintViolationException cve
+                && constraintName.equals(cve.getConstraintName());
     }
 
     private String randomSecret() {

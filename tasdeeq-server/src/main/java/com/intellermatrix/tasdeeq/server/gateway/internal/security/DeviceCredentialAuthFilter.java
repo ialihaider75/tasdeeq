@@ -2,6 +2,7 @@ package com.intellermatrix.tasdeeq.server.gateway.internal.security;
 
 import com.intellermatrix.tasdeeq.server.gateway.DeviceAuthenticator;
 import com.intellermatrix.tasdeeq.server.gateway.ResolvedDevice;
+import com.intellermatrix.tasdeeq.server.gateway.internal.util.GatewayPaths;
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -45,7 +46,7 @@ class DeviceCredentialAuthFilter extends OncePerRequestFilter {
      */
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-        return "/gateway/v1/pair".equals(request.getServletPath());
+        return GatewayPaths.PAIR.equals(request.getServletPath());
     }
 
     @Override

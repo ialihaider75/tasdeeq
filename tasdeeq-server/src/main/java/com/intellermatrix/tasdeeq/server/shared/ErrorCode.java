@@ -8,8 +8,10 @@ package com.intellermatrix.tasdeeq.server.shared;
  * uniform response for an unknown or already-used device pairing token -- same cross-tenant-safe
  * reasoning as NOT_FOUND), DEVICE_LABEL_TAKEN (a device label already held by either a still-
  * pending pairing token or an existing device -- same name-uniqueness shape as
- * CLIENT_APP_NAME_TAKEN, covering two different underlying constraints), and INTERNAL_ERROR (the
- * catch-all so no exception ever escapes without this project's one RFC 9457 shape).
+ * CLIENT_APP_NAME_TAKEN, covering two different underlying constraints), GATEWAY_NUMBER_TAKEN
+ * (a gateway_number already held by another device -- two physical SIMs can never share one
+ * real MSISDN), and INTERNAL_ERROR (the catch-all so no exception ever escapes without this
+ * project's one RFC 9457 shape).
  */
 public enum ErrorCode {
 
@@ -22,6 +24,7 @@ public enum ErrorCode {
     VALIDATION_FAILED("validation_failed"),
     PAIRING_TOKEN_INVALID("pairing_token_invalid"),
     DEVICE_LABEL_TAKEN("device_label_taken"),
+    GATEWAY_NUMBER_TAKEN("gateway_number_taken"),
     INTERNAL_ERROR("internal_error");
 
     private final String code;

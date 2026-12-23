@@ -3,6 +3,7 @@ package com.intellermatrix.tasdeeq.server.gateway.internal.controller;
 import com.intellermatrix.tasdeeq.server.gateway.internal.dto.PairRequest;
 import com.intellermatrix.tasdeeq.server.gateway.internal.dto.PairResponse;
 import com.intellermatrix.tasdeeq.server.gateway.internal.service.PairingService;
+import com.intellermatrix.tasdeeq.server.gateway.internal.util.GatewayPaths;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** No auth -- pairing is how a device first obtains the credential it would otherwise need. */
 @RestController
-@RequestMapping("/gateway/v1/pair")
+@RequestMapping(GatewayPaths.PAIR)
 class PairController {
 
     private final PairingService pairingService;

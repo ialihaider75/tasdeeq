@@ -29,8 +29,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PairingServiceConcurrencyIT extends IntegrationTestSupport {
 
-    private static final String GATEWAY_NUMBER = "03211234567";
-
     @Autowired
     private PairingService pairingService;
 
@@ -38,13 +36,18 @@ class PairingServiceConcurrencyIT extends IntegrationTestSupport {
     void FR12_twoConcurrentPairAttemptsWithTheSameTokenSucceedExactlyOnce() throws Exception {
         for (int i = 0; i < 15; i++) {
             String token = pairingService.createPairingToken("race-label-" + i).token();
+            // A distinct number per iteration -- gateway_device.gateway_number is UNIQUE
+            // (M2-T1 review), so reusing one number across iterations would make the winning
+            // racer fail on *that* constraint from iteration 1 onward, not prove anything about
+            // the token-redemption race this test actually targets.
+            String gatewayNumber = String.format("0321%07d", 1_000_000 + i);
 
             CountDownLatch bothReady = new CountDownLatch(2);
             ExecutorService executor = Executors.newFixedThreadPool(2);
             Callable<PairResponse> call = () -> {
                 bothReady.countDown();
                 bothReady.await(5, TimeUnit.SECONDS);
-                return pairingService.pair(token, GATEWAY_NUMBER, null, null);
+                return pairingService.pair(token, gatewayNumber, null, null);
             };
 
             List<Future<PairResponse>> results;

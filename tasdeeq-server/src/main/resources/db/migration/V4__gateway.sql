@@ -11,9 +11,15 @@ CREATE TABLE device_pairing_token (
 CREATE UNIQUE INDEX idx_device_pairing_token_pending_label
     ON device_pairing_token (label) WHERE used_at IS NULL;
 
+-- gateway_number is a real SIM's MSISDN: a carrier assigns one number to exactly one SIM at a
+-- time, so two rows sharing a number represents a state that cannot exist physically (a
+-- re-pairing mistake or an operator typo during the by-hand entry spec 9.1 describes, not a
+-- legitimate second device). Named explicitly (not left to Postgres's implicit naming) so
+-- PairingService can tell this constraint apart from the label one when both throw the same
+-- exception type.
 CREATE TABLE gateway_device (
     id                VARCHAR(30)  PRIMARY KEY,
-    label             VARCHAR(100) NOT NULL UNIQUE,
+    label             VARCHAR(100) NOT NULL,
     gateway_number    VARCHAR(20)  NOT NULL,
     credential_hash   VARCHAR(255) NOT NULL UNIQUE,
     app_version       VARCHAR(50),
@@ -22,7 +28,9 @@ CREATE TABLE gateway_device (
     last_selected_at  TIMESTAMPTZ,
     health            VARCHAR(20)  NOT NULL DEFAULT 'HEALTHY',
     paired_at         TIMESTAMPTZ  NOT NULL,
-    revoked_at        TIMESTAMPTZ
+    revoked_at        TIMESTAMPTZ,
+    CONSTRAINT uq_gateway_device_label UNIQUE (label),
+    CONSTRAINT uq_gateway_device_gateway_number UNIQUE (gateway_number)
 );
 
 -- verification.gateway_device_id had no FK in V3 (this table didn't exist yet); add it now that

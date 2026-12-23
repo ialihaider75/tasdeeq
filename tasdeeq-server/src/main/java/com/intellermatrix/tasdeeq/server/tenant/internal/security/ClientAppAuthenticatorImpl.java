@@ -9,7 +9,7 @@ import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppEntity;
 import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppStatus;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ApiKeyRepository;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ClientAppRepository;
-import com.intellermatrix.tasdeeq.server.tenant.internal.util.ApiKeyHashing;
+import com.intellermatrix.tasdeeq.server.shared.Sha256Hashing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -42,7 +42,7 @@ class ClientAppAuthenticatorImpl implements ClientAppAuthenticator {
         // strip it here too, or a legitimately issued key never matches its own stored hash.
         String secret = extractKey(bearerToken).substring(KEY_PREFIX.length());
 
-        ApiKeyEntity apiKey = apiKeyRepository.findByHash(ApiKeyHashing.sha256Hex(secret))
+        ApiKeyEntity apiKey = apiKeyRepository.findByHash(Sha256Hashing.sha256Hex(secret))
                 .filter(k -> !k.isRevoked())
                 .orElseThrow(() -> unauthorized("unknown or revoked API key"));
 

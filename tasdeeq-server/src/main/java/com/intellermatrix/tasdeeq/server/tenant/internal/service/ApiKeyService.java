@@ -9,7 +9,7 @@ import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ApiKeyEntity;
 import com.intellermatrix.tasdeeq.server.tenant.internal.entity.ClientAppEntity;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ApiKeyRepository;
 import com.intellermatrix.tasdeeq.server.tenant.internal.repository.ClientAppRepository;
-import com.intellermatrix.tasdeeq.server.tenant.internal.util.ApiKeyHashing;
+import com.intellermatrix.tasdeeq.server.shared.Sha256Hashing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,7 +46,7 @@ public class ApiKeyService {
     public CreateApiKeyResponse create(String appId) {
         String secret = randomSecret();
         String prefix = secret.substring(0, 8);
-        String hash = ApiKeyHashing.sha256Hex(secret);
+        String hash = Sha256Hashing.sha256Hex(secret);
 
         // A lazy reference, not a real SELECT: an invalid appId isn't caught here, only at
         // save() below, via the FK constraint on api_key.client_app_id.

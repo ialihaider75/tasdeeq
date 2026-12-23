@@ -37,11 +37,6 @@ public class PairingService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    // Named explicitly in V4__gateway.sql (not left to Postgres's implicit naming) so the two
-    // unique constraints on gateway_device can be told apart here -- both throw the same
-    // DataIntegrityViolationException, but they mean different things to the caller.
-    private static final String GATEWAY_NUMBER_CONSTRAINT = "uq_gateway_device_gateway_number";
-
     private final DevicePairingTokenRepository pairingTokenRepository;
     private final GatewayDeviceRepository gatewayDeviceRepository;
     private final IdGenerator idGenerator;
@@ -104,7 +99,7 @@ public class PairingService {
         } catch (DataIntegrityViolationException e) {
             // Two distinct, real causes share this catch -- told apart by constraint name rather
             // than assuming either one, so a collision is never misreported as the other.
-            if (violatesConstraint(e, GATEWAY_NUMBER_CONSTRAINT)) {
+            if (violatesGatewayNumberConstraint(e)) {
                 throw gatewayNumberTaken(normalizedNumber);
             }
             // The token's own label was free among *pending* tokens (checked at issuance), but
@@ -137,9 +132,13 @@ public class PairingService {
                 "This gateway number is already registered to another device");
     }
 
-    private static boolean violatesConstraint(DataIntegrityViolationException e, String constraintName) {
+    private static boolean violatesGatewayNumberConstraint(DataIntegrityViolationException e) {
+        // Named explicitly in V4__gateway.sql (not left to Postgres's implicit naming) so this
+        // constraint can be told apart from gateway_device's other unique constraint (label) --
+        // both throw the same DataIntegrityViolationException, but mean different things.
+        String gatewayNumberConstraint = "uq_gateway_device_gateway_number";
         return e.getCause() instanceof ConstraintViolationException cve
-                && constraintName.equals(cve.getConstraintName());
+                && gatewayNumberConstraint.equals(cve.getConstraintName());
     }
 
     private String randomSecret() {

@@ -373,6 +373,24 @@ class GatewayApiIT extends IntegrationTestSupport {
                 .then().statusCode(401).body("code", equalTo("unauthorized"));
     }
 
+    @Test
+    void FR13_rejectsAHeartbeatWithAnAppVersionLongerThanFiftyCharacters() {
+        // HeartbeatRequest.appVersion isn't persisted (M2-design.md scopes a heartbeat to
+        // last_heartbeat_at/health only) but still carries the same @Size(max = 50) bound as
+        // PairRequest's appVersion, as a sane input-size guard rather than a DB-truncation one.
+        String credential = pairDevice("oversized-heartbeat-app-version");
+        String tooLong = "9".repeat(51);
+
+        given()
+                .header("Authorization", "Device " + credential)
+                .contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "appVersion": "%s", "battery": 80, "networkType": "LTE", "signalLevel": 3, "queueDepth": 0 }
+                        """, tooLong))
+                .when().post("/gateway/v1/heartbeat")
+                .then().statusCode(400).body("code", equalTo("validation_failed"));
+    }
+
     private static String pairDevice(String label) {
         String token =
                 given()

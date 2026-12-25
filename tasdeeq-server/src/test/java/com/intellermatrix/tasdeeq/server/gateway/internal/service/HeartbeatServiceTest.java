@@ -13,11 +13,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,7 +29,8 @@ class HeartbeatServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
-    private static final GatewayProperties PROPERTIES = new GatewayProperties(Duration.ofSeconds(60), Duration.ofSeconds(30));
+    private static final GatewayProperties PROPERTIES =
+            new GatewayProperties(Duration.ofSeconds(60), Duration.ofSeconds(30), 3);
 
     private final GatewayDeviceRepository repository = mock(GatewayDeviceRepository.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
@@ -58,6 +61,19 @@ class HeartbeatServiceTest {
         assertThat(device.getHealth()).isEqualTo(DeviceHealth.HEALTHY);
         assertThat(device.getLastHeartbeatAt()).isEqualTo(NOW);
         verify(publisher).publishEvent(new DeviceRecovered("dev_2", NOW));
+    }
+
+    @Test
+    void FR13_sweepUsesTheConfiguredMissedBeatsThresholdNotAHardcodedOne() {
+        GatewayProperties customThreshold = new GatewayProperties(Duration.ofSeconds(60), Duration.ofSeconds(30), 5);
+        HeartbeatService serviceWithCustomThreshold =
+                new HeartbeatService(repository, publisher, customThreshold, unhealthyDeviceFlipper, CLOCK);
+        when(repository.findByHealthAndLastHeartbeatAtBefore(any(), any())).thenReturn(List.of());
+
+        serviceWithCustomThreshold.sweepUnhealthyDevices(NOW);
+
+        // 5 missed beats x 60s interval = 300s, not the FR-13 default of 3 x 60s = 180s.
+        verify(repository).findByHealthAndLastHeartbeatAtBefore(eq(DeviceHealth.HEALTHY), eq(NOW.minusSeconds(300)));
     }
 
     @Test

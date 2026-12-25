@@ -31,6 +31,7 @@ tasdeeq:
   gateway:
     heartbeat-interval: PT60S
     unhealthy-sweep-interval: PT30S
+    missed-beats-threshold: 3
   ratelimit:
     create:
       per-app:

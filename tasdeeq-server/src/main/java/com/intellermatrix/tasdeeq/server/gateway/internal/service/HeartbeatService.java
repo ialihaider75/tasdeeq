@@ -28,9 +28,6 @@ public class HeartbeatService {
 
     private static final Logger LOG = LoggerFactory.getLogger(HeartbeatService.class);
 
-    /** FR-13: a device is unhealthy once it has missed this many consecutive heartbeats. */
-    private static final int MISSED_BEATS_THRESHOLD = 3;
-
     private final GatewayDeviceRepository gatewayDeviceRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GatewayProperties properties;
@@ -74,7 +71,7 @@ public class HeartbeatService {
      * failure can't roll back another row this same tick already committed (same split as
      * {@code verification}'s {@code ExpirySweep}/{@code PendingVerificationExpirer}). */
     public int sweepUnhealthyDevices(Instant now) {
-        Instant cutoff = now.minus(properties.heartbeatInterval().multipliedBy(MISSED_BEATS_THRESHOLD));
+        Instant cutoff = now.minus(properties.heartbeatInterval().multipliedBy(properties.missedBeatsThreshold()));
         List<GatewayDeviceEntity> dueDevices =
                 gatewayDeviceRepository.findByHealthAndLastHeartbeatAtBefore(DeviceHealth.HEALTHY, cutoff);
         int flippedCount = 0;

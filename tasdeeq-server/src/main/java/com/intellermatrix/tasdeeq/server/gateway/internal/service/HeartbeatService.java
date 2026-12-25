@@ -48,6 +48,15 @@ public class HeartbeatService {
     public Duration recordHeartbeat(
             String deviceId, String appVersion, Integer battery, String networkType, Integer signalLevel,
             Integer queueDepth) {
+        // Not a reachable race today: DeviceCredentialAuthFilter/DeviceAuthenticatorImpl already
+        // resolved this exact deviceId from the same credential moments earlier in this same
+        // request, confirming the row exists. Nothing in this codebase deletes a gateway_device
+        // row, so an empty Optional here would mean that invariant broke -- this just turns that
+        // into the project's typed error shape instead of a raw NoSuchElementException/500. Note:
+        // once device revocation exists, it won't surface here either -- revoked_at is a soft
+        // revoke (the row stays, isRevoked() flips true), not a delete; this method doesn't check
+        // isRevoked() at all yet, so a revoked device could currently still heartbeat and get
+        // marked HEALTHY again. Add that check here when a revoke-device endpoint ships.
         GatewayDeviceEntity device = gatewayDeviceRepository.findById(deviceId).orElseThrow(HeartbeatService::unknownDevice);
 
         Instant now = clock.instant();
@@ -89,7 +98,7 @@ public class HeartbeatService {
     }
 
     private static TsqApiException unknownDevice() {
-        LOG.warn("Rejected heartbeat: unknown or revoked device credential");
+        LOG.warn("Rejected heartbeat: deviceId resolved by auth no longer exists");
         return new TsqApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "Invalid device credential");
     }
 }

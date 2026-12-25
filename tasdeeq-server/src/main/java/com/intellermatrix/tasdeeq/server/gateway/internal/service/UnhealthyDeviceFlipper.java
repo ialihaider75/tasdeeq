@@ -1,22 +1,21 @@
 package com.intellermatrix.tasdeeq.server.gateway.internal.service;
 
 import com.intellermatrix.tasdeeq.server.gateway.DeviceUnhealthy;
-import com.intellermatrix.tasdeeq.server.gateway.internal.entity.DeviceHealth;
-import com.intellermatrix.tasdeeq.server.gateway.internal.entity.GatewayDeviceEntity;
 import com.intellermatrix.tasdeeq.server.gateway.internal.repository.GatewayDeviceRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Optional;
 
 /**
  * Flips one device, in its own transaction, separate from {@code HeartbeatService
  * #sweepUnhealthyDevices}'s loop over every due row -- same split as {@code verification}'s
  * {@code PendingVerificationExpirer}, so one row failing never rolls back any other row the same
- * sweep tick already committed. Re-checks {@code HEALTHY} itself: a heartbeat can recover this
- * exact device between the orchestrator's query and this call actually running.
+ * sweep tick already committed. The flip itself is one atomic conditional {@code UPDATE}
+ * ({@link GatewayDeviceRepository#markUnhealthyIfStillStale}), not a read-then-write -- no
+ * pessimistic/optimistic locking needed, since the row is only ever flipped by one statement
+ * whose own {@code WHERE} clause re-checks both conditions against the latest committed row.
  */
 @Service
 public class UnhealthyDeviceFlipper {
@@ -30,14 +29,10 @@ public class UnhealthyDeviceFlipper {
     }
 
     @Transactional
-    boolean flipIfStillHealthy(String deviceId, Instant now) {
-        Optional<GatewayDeviceEntity> maybeDevice = gatewayDeviceRepository.findById(deviceId);
-        if (maybeDevice.isEmpty() || maybeDevice.get().getHealth() != DeviceHealth.HEALTHY) {
+    boolean flipIfStillHealthy(String deviceId, Instant now, Instant cutoff) {
+        if (gatewayDeviceRepository.markUnhealthyIfStillStale(deviceId, cutoff) == 0) {
             return false;
         }
-        GatewayDeviceEntity device = maybeDevice.get();
-        device.setHealth(DeviceHealth.UNHEALTHY);
-        gatewayDeviceRepository.save(device);
         eventPublisher.publishEvent(new DeviceUnhealthy(deviceId, now));
         return true;
     }

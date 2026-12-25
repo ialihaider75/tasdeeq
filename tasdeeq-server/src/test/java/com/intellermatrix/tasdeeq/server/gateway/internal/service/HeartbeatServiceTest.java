@@ -3,7 +3,6 @@ package com.intellermatrix.tasdeeq.server.gateway.internal.service;
 import com.intellermatrix.tasdeeq.server.gateway.DeviceRecovered;
 import com.intellermatrix.tasdeeq.server.gateway.internal.config.GatewayProperties;
 import com.intellermatrix.tasdeeq.server.gateway.internal.entity.DeviceHealth;
-import com.intellermatrix.tasdeeq.server.gateway.internal.entity.GatewayDeviceEntity;
 import com.intellermatrix.tasdeeq.server.gateway.internal.repository.GatewayDeviceRepository;
 import com.intellermatrix.tasdeeq.server.shared.TsqApiException;
 import org.junit.jupiter.api.Test;
@@ -14,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,6 +21,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class HeartbeatServiceTest {
@@ -39,27 +38,23 @@ class HeartbeatServiceTest {
             new HeartbeatService(repository, publisher, PROPERTIES, unhealthyDeviceFlipper, CLOCK);
 
     @Test
-    void FR13_healthyDeviceHeartbeatUpdatesLastHeartbeatAtAndPublishesNothing() {
-        GatewayDeviceEntity device = healthyDevice();
-        when(repository.findById("dev_1")).thenReturn(Optional.of(device));
+    void FR13_healthyDeviceHeartbeatTouchesTheTimestampAloneAndPublishesNothing() {
+        when(repository.touchHeartbeatIfHealthy("dev_1", NOW)).thenReturn(1);
 
         Duration interval = service.recordHeartbeat("dev_1", "1.2.0", 80, "LTE", 3, 0);
 
-        assertThat(device.getLastHeartbeatAt()).isEqualTo(NOW);
-        assertThat(device.getHealth()).isEqualTo(DeviceHealth.HEALTHY);
         assertThat(interval).isEqualTo(Duration.ofSeconds(60));
+        verify(repository, never()).recoverAndTouchHeartbeat(any(), any());
         verify(publisher, never()).publishEvent(any());
     }
 
     @Test
     void FR13_unhealthyDeviceHeartbeatFlipsToHealthyAndPublishesDeviceRecoveredExactlyOnce() {
-        GatewayDeviceEntity device = unhealthyDevice();
-        when(repository.findById("dev_2")).thenReturn(Optional.of(device));
+        when(repository.touchHeartbeatIfHealthy("dev_2", NOW)).thenReturn(0);
+        when(repository.recoverAndTouchHeartbeat("dev_2", NOW)).thenReturn(1);
 
         service.recordHeartbeat("dev_2", "1.2.0", 80, "LTE", 3, 0);
 
-        assertThat(device.getHealth()).isEqualTo(DeviceHealth.HEALTHY);
-        assertThat(device.getLastHeartbeatAt()).isEqualTo(NOW);
         verify(publisher).publishEvent(new DeviceRecovered("dev_2", NOW));
     }
 
@@ -78,19 +73,11 @@ class HeartbeatServiceTest {
 
     @Test
     void FR13_unknownDeviceIdThrows() {
-        when(repository.findById("dev_missing")).thenReturn(Optional.empty());
+        when(repository.touchHeartbeatIfHealthy("dev_missing", NOW)).thenReturn(0);
+        when(repository.recoverAndTouchHeartbeat("dev_missing", NOW)).thenReturn(0);
 
         assertThatThrownBy(() -> service.recordHeartbeat("dev_missing", "1.2.0", 80, "LTE", 3, 0))
                 .isInstanceOf(TsqApiException.class);
-    }
-
-    private static GatewayDeviceEntity healthyDevice() {
-        return new GatewayDeviceEntity(
-                "dev_1", "pixel-1", "+923211234567", "hash-1", "1.1.0", "14", DeviceHealth.HEALTHY, NOW);
-    }
-
-    private static GatewayDeviceEntity unhealthyDevice() {
-        return new GatewayDeviceEntity(
-                "dev_2", "pixel-2", "+923211234568", "hash-2", "1.1.0", "14", DeviceHealth.UNHEALTHY, NOW);
+        verifyNoMoreInteractions(publisher);
     }
 }

@@ -49,31 +49,7 @@ public class HeartbeatService {
             String deviceId, String appVersion, Integer battery, String networkType, Integer signalLevel,
             Integer queueDepth) {
         Instant now = clock.instant();
-
-        // Two atomic conditional UPDATEs, not a read-then-write: no pessimistic/optimistic
-        // locking needed, since whichever statement actually matches re-checks health against the
-        // latest committed row, not against a value this method read earlier. The common case
-        // (already HEALTHY) is handled by the first UPDATE alone; recovery needs a second only
-        // because the first one's WHERE clause can't match a currently-UNHEALTHY row.
-        boolean recovered = false;
-        if (gatewayDeviceRepository.touchHeartbeatIfHealthy(deviceId, now) == 0) {
-            // Not a reachable "unknown device" case today via the normal flow:
-            // DeviceCredentialAuthFilter/DeviceAuthenticatorImpl already resolved this exact
-            // deviceId from the same credential moments earlier in this same request, and nothing
-            // in this codebase deletes a gateway_device row. This only turns that "should never
-            // happen" case into the project's typed error shape instead of a raw 500. Note: once
-            // device revocation exists, it won't surface here either -- revoked_at is a soft
-            // revoke (the row stays, isRevoked() flips true, health is untouched), so a revoked
-            // device would still match recoverAndTouchHeartbeat/touchHeartbeatIfHealthy above and
-            // heartbeat successfully. Add an isRevoked() check here when a revoke-device endpoint
-            // ships.
-            if (gatewayDeviceRepository.recoverAndTouchHeartbeat(deviceId, now) == 0) {
-                throw unknownDevice();
-            }
-            recovered = true;
-        }
-
-        if (recovered) {
+        if (touchHeartbeatAndReportWhetherRecovered(deviceId, now)) {
             eventPublisher.publishEvent(new DeviceRecovered(deviceId, now));
             LOG.info("Device {} recovered", deviceId);
         } else {
@@ -81,6 +57,35 @@ public class HeartbeatService {
                     deviceId, battery, networkType, signalLevel, queueDepth, appVersion);
         }
         return properties.heartbeatInterval();
+    }
+
+    /**
+     * Two atomic conditional UPDATEs, not a read-then-write -- no pessimistic/optimistic locking
+     * needed, since whichever statement actually matches re-checks health against the latest
+     * committed row, not against a value this method read earlier. The common case (already
+     * {@code HEALTHY}) is handled by {@code touchHeartbeatIfHealthy} alone; {@code
+     * recoverAndTouchHeartbeat} is only tried next because the first statement's {@code WHERE}
+     * clause can't match a currently-{@code UNHEALTHY} row. Returns whether this call recovered
+     * the device.
+     *
+     * <p>Neither statement matching is not a reachable "unknown device" case today via the
+     * normal flow: {@code DeviceCredentialAuthFilter}/{@code DeviceAuthenticatorImpl} already
+     * resolved this exact {@code deviceId} from the same credential moments earlier in this same
+     * request, and nothing in this codebase deletes a {@code gateway_device} row. This only turns
+     * that "should never happen" case into the project's typed error shape instead of a raw 500.
+     * Note: once device revocation exists, it won't surface here either -- {@code revoked_at} is
+     * a soft revoke (the row stays, {@code isRevoked()} flips true, health is untouched), so a
+     * revoked device would still match one of the two statements below and heartbeat
+     * successfully. Add an {@code isRevoked()} check here when a revoke-device endpoint ships.
+     */
+    private boolean touchHeartbeatAndReportWhetherRecovered(String deviceId, Instant now) {
+        if (gatewayDeviceRepository.touchHeartbeatIfHealthy(deviceId, now) == 1) {
+            return false;
+        }
+        if (gatewayDeviceRepository.recoverAndTouchHeartbeat(deviceId, now) == 1) {
+            return true;
+        }
+        throw unknownDevice();
     }
 
     /** {@code UnhealthyDeviceSweep}'s one call. Finds due rows, then delegates one-row-per-

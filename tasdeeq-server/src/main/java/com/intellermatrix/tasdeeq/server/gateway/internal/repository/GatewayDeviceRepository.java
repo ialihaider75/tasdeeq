@@ -2,7 +2,9 @@ package com.intellermatrix.tasdeeq.server.gateway.internal.repository;
 
 import com.intellermatrix.tasdeeq.server.gateway.internal.entity.DeviceHealth;
 import com.intellermatrix.tasdeeq.server.gateway.internal.entity.GatewayDeviceEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,7 +22,7 @@ public interface GatewayDeviceRepository extends JpaRepository<GatewayDeviceEnti
     /**
      * Atomic: bumps {@code last_heartbeat_at} only if the row is still {@code HEALTHY} at update
      * time -- the common heartbeat case, and no-op (returns 0) if the device is {@code
-     * UNHEALTHY} (try {@link #recoverAndTouchHeartbeat} next) or doesn't exist.
+     * UNHEALTHY} (fall back to {@link #findByIdForUpdate}) or doesn't exist.
      */
     @Modifying
     @Query("update GatewayDeviceEntity g set g.lastHeartbeatAt = :now "
@@ -28,16 +30,18 @@ public interface GatewayDeviceRepository extends JpaRepository<GatewayDeviceEnti
     int touchHeartbeatIfHealthy(@Param("id") String id, @Param("now") Instant now);
 
     /**
-     * Atomic: flips {@code UNHEALTHY -> HEALTHY} and bumps {@code last_heartbeat_at} in one
-     * statement, only if the row is still {@code UNHEALTHY} at update time. Returns 0 if it's
-     * already {@code HEALTHY} (recovered by a concurrent heartbeat, or never unhealthy) or
-     * doesn't exist.
+     * Row-locking read used by {@code HeartbeatService}'s recovery path -- only reached once
+     * {@link #touchHeartbeatIfHealthy} has already ruled out the common already-{@code HEALTHY}
+     * case, so this is the rare path, not the hot one. A plain read-then-write isn't enough here:
+     * two concurrent heartbeats for the same currently-{@code UNHEALTHY} device (e.g. a client
+     * retry overlapping the original request) would otherwise both decide "recover it" from their
+     * own stale read, and whichever loses would try to flip a row that's already {@code HEALTHY}
+     * by the time its write lands -- indistinguishable, without the lock, from the device never
+     * having existed. Same shape as {@code VerificationRepository#findByIdForUpdate}.
      */
-    @Modifying
-    @Query("update GatewayDeviceEntity g set g.health = com.intellermatrix.tasdeeq.server.gateway.internal.entity.DeviceHealth.HEALTHY, "
-            + "g.lastHeartbeatAt = :now "
-            + "where g.id = :id and g.health = com.intellermatrix.tasdeeq.server.gateway.internal.entity.DeviceHealth.UNHEALTHY")
-    int recoverAndTouchHeartbeat(@Param("id") String id, @Param("now") Instant now);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from GatewayDeviceEntity g where g.id = :id")
+    Optional<GatewayDeviceEntity> findByIdForUpdate(@Param("id") String id);
 
     /**
      * Atomic: flips {@code HEALTHY -> UNHEALTHY} only if the row is still {@code HEALTHY} *and*

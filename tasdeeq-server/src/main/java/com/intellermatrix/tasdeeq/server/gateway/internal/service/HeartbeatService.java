@@ -60,32 +60,39 @@ public class HeartbeatService {
     }
 
     /**
-     * Two atomic conditional UPDATEs, not a read-then-write -- no pessimistic/optimistic locking
-     * needed, since whichever statement actually matches re-checks health against the latest
-     * committed row, not against a value this method read earlier. The common case (already
-     * {@code HEALTHY}) is handled by {@code touchHeartbeatIfHealthy} alone; {@code
-     * recoverAndTouchHeartbeat} is only tried next because the first statement's {@code WHERE}
-     * clause can't match a currently-{@code UNHEALTHY} row. Returns whether this call recovered
-     * the device.
+     * The common case (already {@code HEALTHY}) is one atomic conditional UPDATE -- no locking,
+     * since {@code touchHeartbeatIfHealthy}'s own {@code WHERE} clause is re-checked against the
+     * latest committed row. That statement can't match a currently-{@code UNHEALTHY} row, so the
+     * rarer recovery case falls back to a locked read-then-write ({@link
+     * GatewayDeviceRepository#findByIdForUpdate}): two concurrent heartbeats recovering the same
+     * device (e.g. a client retry overlapping the original request) must serialize on that lock,
+     * not race two independent conditional UPDATEs -- an earlier version of this method tried
+     * exactly that and let the race's loser fall through to a spurious "unknown device" 401
+     * (found by independent review, reproduced in {@code
+     * HeartbeatServiceIT#FR13_concurrentHeartbeatsRecoveringTheSameDeviceNeverThrowAndRecoverExactlyOnce}).
+     * Returns whether this call recovered the device.
      *
-     * <p>Neither statement matching is not a reachable "unknown device" case today via the
-     * normal flow: {@code DeviceCredentialAuthFilter}/{@code DeviceAuthenticatorImpl} already
-     * resolved this exact {@code deviceId} from the same credential moments earlier in this same
-     * request, and nothing in this codebase deletes a {@code gateway_device} row. This only turns
-     * that "should never happen" case into the project's typed error shape instead of a raw 500.
-     * Note: once device revocation exists, it won't surface here either -- {@code revoked_at} is
-     * a soft revoke (the row stays, {@code isRevoked()} flips true, health is untouched), so a
-     * revoked device would still match one of the two statements below and heartbeat
+     * <p>An empty {@link GatewayDeviceRepository#findByIdForUpdate} is not a reachable "unknown
+     * device" case today via the normal flow: {@code DeviceCredentialAuthFilter}/{@code
+     * DeviceAuthenticatorImpl} already resolved this exact {@code deviceId} from the same
+     * credential moments earlier in this same request, and nothing in this codebase deletes a
+     * {@code gateway_device} row. This only turns that "should never happen" case into the
+     * project's typed error shape instead of a raw 500. Note: once device revocation exists, it
+     * won't surface here either -- {@code revoked_at} is a soft revoke (the row stays, {@code
+     * isRevoked()} flips true, health is untouched), so a revoked device would still heartbeat
      * successfully. Add an {@code isRevoked()} check here when a revoke-device endpoint ships.
      */
     private boolean touchHeartbeatAndReportWhetherRecovered(String deviceId, Instant now) {
         if (gatewayDeviceRepository.touchHeartbeatIfHealthy(deviceId, now) == 1) {
             return false;
         }
-        if (gatewayDeviceRepository.recoverAndTouchHeartbeat(deviceId, now) == 1) {
-            return true;
-        }
-        throw unknownDevice();
+        GatewayDeviceEntity device =
+                gatewayDeviceRepository.findByIdForUpdate(deviceId).orElseThrow(HeartbeatService::unknownDevice);
+        boolean wasUnhealthy = device.getHealth() == DeviceHealth.UNHEALTHY;
+        device.setHealth(DeviceHealth.HEALTHY);
+        device.setLastHeartbeatAt(now);
+        gatewayDeviceRepository.save(device);
+        return wasUnhealthy;
     }
 
     /** {@code UnhealthyDeviceSweep}'s one call. Finds due rows, then delegates one-row-per-

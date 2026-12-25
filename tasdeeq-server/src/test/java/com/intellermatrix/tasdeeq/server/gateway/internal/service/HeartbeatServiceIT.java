@@ -129,6 +129,48 @@ class HeartbeatServiceIT extends IntegrationTestSupport {
         }
     }
 
+    /**
+     * Two concurrent heartbeats for the same {@code UNHEALTHY} device (e.g. a client retry
+     * overlapping the original in-flight request) -- the independent reviewer's finding after the
+     * heartbeat-vs-sweep fix. {@code touchHeartbeatAndReportWhetherRecovered}'s two atomic
+     * conditional UPDATEs can't tell "was it unhealthy a moment ago" apart from "someone else just
+     * recovered it" without a lock across the read-decide-write: without one, the loser's {@code
+     * recoverAndTouchHeartbeat} re-evaluates its WHERE against the winner's already-committed
+     * HEALTHY row, matches nothing, and (with the old two-independent-UPDATE design) fell through
+     * to a spurious 401. Looped 15 times per this project's zero-flaky-failure bar.
+     */
+    @Test
+    void FR13_concurrentHeartbeatsRecoveringTheSameDeviceNeverThrowAndRecoverExactlyOnce() throws Exception {
+        for (int i = 0; i < 15; i++) {
+            String deviceId = "dev_concurrent_recovery_it_" + i;
+            dbOperations.insertUnhealthyDevice(deviceId, String.format("0321%07d", 3_000_000 + i));
+
+            CountDownLatch bothReady = new CountDownLatch(2);
+            ExecutorService executor = Executors.newFixedThreadPool(2);
+            Callable<Void> call = () -> {
+                bothReady.countDown();
+                bothReady.await(5, TimeUnit.SECONDS);
+                heartbeatService.recordHeartbeat(deviceId, "1.2.0", 80, "LTE", 3, 0);
+                return null;
+            };
+
+            List<Future<Void>> results;
+            try {
+                results = executor.invokeAll(List.of(call, call));
+            } finally {
+                executor.shutdownNow();
+            }
+            for (Future<Void> result : results) {
+                // Must not throw -- a real, existing device recovering from UNHEALTHY must never
+                // see its own concurrent retry rejected as an "unknown device".
+                result.get(5, TimeUnit.SECONDS);
+            }
+
+            assertThat(dbOperations.deviceHealth(deviceId)).as("iteration %d", i).isEqualTo("HEALTHY");
+            assertThat(eventCapture.recoveredEvents(deviceId).size()).as("iteration %d", i).isEqualTo(1);
+        }
+    }
+
     @TestConfiguration
     static class EventCaptureConfig {
         @Bean

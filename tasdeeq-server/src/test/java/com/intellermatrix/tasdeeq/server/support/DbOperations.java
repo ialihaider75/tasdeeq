@@ -112,6 +112,15 @@ public class DbOperations {
                 lastHeartbeatAt == null ? null : Timestamp.from(lastHeartbeatAt), Timestamp.from(Instant.now()));
     }
 
+    /** Seeds an {@code UNHEALTHY} device directly, bypassing the real pairing/sweep flow. */
+    public void insertUnhealthyDevice(String id, String gatewayNumber) {
+        jdbc.update("""
+                INSERT INTO gateway_device (id, label, gateway_number, credential_hash, health, paired_at)
+                VALUES (?, ?, ?, ?, 'UNHEALTHY', ?)
+                """,
+                id, id, gatewayNumber, id + "-hash", Timestamp.from(Instant.now()));
+    }
+
     public Instant deviceLastHeartbeatAt(String deviceId) {
         Timestamp timestamp = jdbc.queryForObject(
                 "SELECT last_heartbeat_at FROM gateway_device WHERE id = ?", Timestamp.class, deviceId);

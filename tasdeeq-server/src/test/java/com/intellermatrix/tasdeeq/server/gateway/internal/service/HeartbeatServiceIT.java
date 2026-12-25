@@ -12,6 +12,7 @@ import org.springframework.context.event.EventListener;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -168,6 +169,63 @@ class HeartbeatServiceIT extends IntegrationTestSupport {
 
             assertThat(dbOperations.deviceHealth(deviceId)).as("iteration %d", i).isEqualTo("HEALTHY");
             assertThat(eventCapture.recoveredEvents(deviceId).size()).as("iteration %d", i).isEqualTo(1);
+        }
+    }
+
+    /**
+     * The combined scenario neither of the two pairwise tests above exercises: several concurrent
+     * heartbeats *and* the sweep's flip, all racing the same row at the same instant. Every write
+     * path here (touchHeartbeatIfHealthy, the locked recovery read+write, markUnhealthyIfStillStale)
+     * takes a lock on exactly one row and never acquires a second lock while holding the first --
+     * deadlock needs a cycle of transactions each waiting on a *different* resource the other
+     * holds, and with only one resource per transaction no such cycle can form. This loops 20
+     * iterations with 3 concurrent heartbeat threads plus the flip, asserting zero exceptions from
+     * any thread (which would surface a Postgres deadlock as a thrown
+     * CannotAcquireLockException/PSQLException) and the same no-orphaned-event invariant as above.
+     */
+    @Test
+    void FR13_multipleConcurrentHeartbeatsAndTheSweepFlipNeverRaceOrDeadlock() throws Exception {
+        int heartbeatThreads = 3;
+        for (int i = 0; i < 20; i++) {
+            String deviceId = "dev_threeway_race_it_" + i;
+            Instant farPast = Instant.now().minus(Duration.ofHours(1));
+            dbOperations.insertHealthyDevice(deviceId, String.format("0321%07d", 4_000_000 + i), farPast);
+            Instant cutoff = Instant.now().minus(Duration.ofMinutes(3));
+
+            CountDownLatch allReady = new CountDownLatch(heartbeatThreads + 1);
+            ExecutorService executor = Executors.newFixedThreadPool(heartbeatThreads + 1);
+            List<Callable<Void>> calls = new ArrayList<>();
+            for (int h = 0; h < heartbeatThreads; h++) {
+                calls.add(() -> {
+                    allReady.countDown();
+                    allReady.await(5, TimeUnit.SECONDS);
+                    heartbeatService.recordHeartbeat(deviceId, "1.2.0", 80, "LTE", 3, 0);
+                    return null;
+                });
+            }
+            calls.add(() -> {
+                allReady.countDown();
+                allReady.await(5, TimeUnit.SECONDS);
+                unhealthyDeviceFlipper.flipIfStillHealthy(deviceId, Instant.now(), cutoff);
+                return null;
+            });
+
+            List<Future<Void>> results;
+            try {
+                results = executor.invokeAll(calls);
+            } finally {
+                executor.shutdownNow();
+            }
+            for (Future<Void> result : results) {
+                // No exception from any thread -- in particular, no deadlock.
+                result.get(5, TimeUnit.SECONDS);
+            }
+
+            assertThat(dbOperations.deviceHealth(deviceId)).as("iteration %d", i).isEqualTo("HEALTHY");
+            long unhealthyCount = eventCapture.unhealthyEvents(deviceId).size();
+            long recoveredCount = eventCapture.recoveredEvents(deviceId).size();
+            assertThat(unhealthyCount).as("iteration %d: DeviceUnhealthy without a matching DeviceRecovered", i)
+                    .isEqualTo(recoveredCount);
         }
     }
 

@@ -28,6 +28,10 @@ tasdeeq:
     code-generation-max-attempts: 10
     code-length: 6
     expiry-sweep-interval: PT15S
+  gateway:
+    heartbeat-interval: PT60S
+    unhealthy-sweep-interval: PT30S
+    missed-beats-threshold: 3
   ratelimit:
     create:
       per-app:

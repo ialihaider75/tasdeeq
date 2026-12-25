@@ -342,4 +342,73 @@ class GatewayApiIT extends IntegrationTestSupport {
                 .when().post("/gateway/v1/pair")
                 .then().statusCode(409).body("code", equalTo("gateway_number_taken"));
     }
+
+    @Test
+    void FR13_recordsAHeartbeatForARealPairedDeviceAndEchoesTheConfiguredInterval() {
+        // Pairs through the real flow (not DbOperations.insertHealthyDevice) so this proves
+        // findByCredentialHash/DeviceAuthenticatorImpl end-to-end, against a real credential and a
+        // real Postgres row -- the gap CLAUDE.md's security-component-testing rule flagged after
+        // M2-T1, since /gateway/v1/pair is intentionally unauthenticated and so never exercised it.
+        String credential = pairDevice("heartbeat-device");
+
+        given()
+                .header("Authorization", "Device " + credential)
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "appVersion": "1.2.0", "battery": 80, "networkType": "LTE", "signalLevel": 3, "queueDepth": 0 }
+                        """)
+                .when().post("/gateway/v1/heartbeat")
+                .then().statusCode(200).body("heartbeatInterval", equalTo("PT1M"));
+    }
+
+    @Test
+    void FR13_rejectsAHeartbeatWithAGarbageCredential() {
+        given()
+                .header("Authorization", "Device not-a-real-credential")
+                .contentType(ContentType.JSON)
+                .body("""
+                        { "appVersion": "1.2.0", "battery": 80, "networkType": "LTE", "signalLevel": 3, "queueDepth": 0 }
+                        """)
+                .when().post("/gateway/v1/heartbeat")
+                .then().statusCode(401).body("code", equalTo("unauthorized"));
+    }
+
+    @Test
+    void FR13_rejectsAHeartbeatWithAnAppVersionLongerThanFiftyCharacters() {
+        // HeartbeatRequest.appVersion isn't persisted (M2-design.md scopes a heartbeat to
+        // last_heartbeat_at/health only) but still carries the same @Size(max = 50) bound as
+        // PairRequest's appVersion, as a sane input-size guard rather than a DB-truncation one.
+        String credential = pairDevice("oversized-heartbeat-app-version");
+        String tooLong = "9".repeat(51);
+
+        given()
+                .header("Authorization", "Device " + credential)
+                .contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "appVersion": "%s", "battery": 80, "networkType": "LTE", "signalLevel": 3, "queueDepth": 0 }
+                        """, tooLong))
+                .when().post("/gateway/v1/heartbeat")
+                .then().statusCode(400).body("code", equalTo("validation_failed"));
+    }
+
+    private static String pairDevice(String label) {
+        String token =
+                given()
+                        .header("Authorization", "Bearer " + ADMIN_KEY)
+                        .contentType(ContentType.JSON)
+                        .body(String.format("""
+                                { "label": "%s" }
+                                """, label))
+                        .when().post("/admin/v1/devices/pairing-tokens")
+                        .then().statusCode(201)
+                        .extract().path("token");
+
+        return given().contentType(ContentType.JSON)
+                .body(String.format("""
+                        { "token": "%s", "gatewayNumber": "03211234567" }
+                        """, token))
+                .when().post("/gateway/v1/pair")
+                .then().statusCode(201)
+                .extract().path("credential");
+    }
 }

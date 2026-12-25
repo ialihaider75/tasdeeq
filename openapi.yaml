@@ -101,6 +101,7 @@ paths:
     post:
       summary: Exchange a one-time pairing token for a device credential
       operationId: pairDevice
+      security: []
       requestBody:
         required: true
         content:
@@ -120,6 +121,31 @@ paths:
           description: >
             The pairing token is unknown or already used -- both look identical, same
             cross-tenant-safety reasoning as other id lookups in this API.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /gateway/v1/heartbeat:
+    post:
+      summary: Report liveness, battery, signal, app version, and queue depth
+      operationId: recordHeartbeat
+      security:
+        - DeviceKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatRequest'
+      responses:
+        '200':
+          description: Heartbeat recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeartbeatResponse'
+        '401':
+          description: Missing, malformed, unknown, or revoked device credential.
           content:
             application/json:
               schema:
@@ -243,6 +269,11 @@ components:
       type: http
       scheme: bearer
       description: Per-client-app API key issued via `POST /admin/v1/apps/{appId}/keys`.
+    DeviceKey:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 'Device credential issued via `POST /gateway/v1/pair`, sent as `Device <credential>`.'
   responses:
     Unauthorized:
       description: Missing, malformed, or wrong admin key
@@ -343,6 +374,29 @@ components:
         credential:
           type: string
           description: Shown exactly once; only its SHA-256 hash is stored.
+    HeartbeatRequest:
+      type: object
+      properties:
+        appVersion:
+          type: string
+        battery:
+          type: integer
+          description: Battery percentage, 0-100.
+        networkType:
+          type: string
+          example: LTE
+        signalLevel:
+          type: integer
+        queueDepth:
+          type: integer
+          description: How many messages are still queued on the device, awaiting forward.
+    HeartbeatResponse:
+      type: object
+      properties:
+        heartbeatInterval:
+          type: string
+          description: The configured heartbeat interval (ISO-8601 duration), so the real Android app never needs its own hardcoded value.
+          example: PT1M
     ProblemDetail:
       type: object
       properties:

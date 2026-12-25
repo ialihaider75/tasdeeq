@@ -97,11 +97,25 @@ public class DbOperations {
 
     /** Seeds a {@code HEALTHY}, never-selected device directly, bypassing the real pairing flow. */
     public void insertHealthyDevice(String id, String gatewayNumber) {
+        insertHealthyDevice(id, gatewayNumber, null);
+    }
+
+    /** Same as {@link #insertHealthyDevice(String, String)}, with an explicit {@code
+     * last_heartbeat_at} so a test can seed a device already stale enough for {@code
+     * UnhealthyDeviceSweep} to pick up, or one recent enough that it shouldn't. */
+    public void insertHealthyDevice(String id, String gatewayNumber, Instant lastHeartbeatAt) {
         jdbc.update("""
-                INSERT INTO gateway_device (id, label, gateway_number, credential_hash, health, paired_at)
-                VALUES (?, ?, ?, ?, 'HEALTHY', ?)
+                INSERT INTO gateway_device (id, label, gateway_number, credential_hash, health, last_heartbeat_at, paired_at)
+                VALUES (?, ?, ?, ?, 'HEALTHY', ?, ?)
                 """,
-                id, id, gatewayNumber, id + "-hash", Timestamp.from(Instant.now()));
+                id, id, gatewayNumber, id + "-hash",
+                lastHeartbeatAt == null ? null : Timestamp.from(lastHeartbeatAt), Timestamp.from(Instant.now()));
+    }
+
+    public Instant deviceLastHeartbeatAt(String deviceId) {
+        Timestamp timestamp = jdbc.queryForObject(
+                "SELECT last_heartbeat_at FROM gateway_device WHERE id = ?", Timestamp.class, deviceId);
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     /** Seeds an already-hashed, unused pairing token directly, bypassing the admin endpoint. */
